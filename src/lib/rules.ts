@@ -1,0 +1,204 @@
+// Reglas del torneo. Sin red ni React: todo se prueba en rules.test.ts.
+import type { Expense, Game, Match, Player, Snapshot } from './types'
+
+export const GAME_POINTS = 6 // lo máximo que da cada juego a cada persona
+export const isPlayed = (m: Match) => m.score_a !== null && m.score_b !== null
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+export type Row = {
+  player: Player
+  played: number; assigned: number
+  won: number; drawn: number; lost: number
+  points: number
+  /** Puntos logrados sobre los posibles en lo que jugó, de 0 a 1. */
+  rate: number
+  /** Jugó al menos la mitad de sus partidos. */
+  eligible: boolean
+}
+
+export type Outcome =
+  | { kind: 'open'; undrawn: Game[]; pending: number }
+  | { kind: 'tie'; players: Player[] }
+  | { kind: 'champion'; player: Player }
+
+type Core = Pick<Snapshot, 'games' | 'players' | 'matches'>
+
+/** Partidos que cuentan: los de juegos activos. */
+function counted({ games, matches }: Core): Match[] {
+  const on = new Set(games.filter(g => g.enabled).map(g => g.id))
+  return matches.filter(m => on.has(m.game_id))
+}
+
+export function standings(s: Core, closed = false): Row[] {
+  const matches = counted(s)
+  const rows = s.players.filter(p => p.active).map((player): Row => {
+    const byGame = new Map<string, { raw: number; played: number; assigned: number }>()
+    let won = 0, drawn = 0, lost = 0
+    for (const m of matches) {
+      const onA = m.side_a.includes(player.id)
+      if (!onA && !m.side_b.includes(player.id)) continue
+      const g = byGame.get(m.game_id) ?? { raw: 0, played: 0, assigned: 0 }
+      byGame.set(m.game_id, g)
+      g.assigned++
+      if (!isPlayed(m)) continue
+      g.played++
+      const diff = (m.score_a! - m.score_b!) * (onA ? 1 : -1)
+      if (diff > 0) { won++; g.raw += 3 } else if (diff === 0) { drawn++; g.raw += 1 } else lost++
+    }
+    let points = 0, possible = 0, played = 0, assigned = 0
+    for (const g of byGame.values()) {
+      // Cada juego reparte hasta 6 puntos por persona, tenga los partidos que tenga.
+      points += (GAME_POINTS * g.raw) / (3 * g.assigned)
+      possible += (GAME_POINTS * g.played) / g.assigned
+      played += g.played
+      assigned += g.assigned
+    }
+    return {
+      player, played, assigned, won, drawn, lost, points,
+      rate: possible ? points / possible : 0,
+      eligible: played > 0 && played * 2 >= assigned,
+    }
+  })
+  const key = (r: Row) => (closed ? r.rate : r.points)
+  return rows.sort((a, b) =>
+    (closed ? Number(b.eligible) - Number(a.eligible) : 0) ||
+    (near(key(a), key(b)) ? 0 : key(b) - key(a)) ||
+    a.player.name.localeCompare(b.player.name, 'es'))
+}
+
+/** Misma posición en la tabla. */
+export const sameRank = (a: Row, b: Row, closed: boolean) =>
+  closed ? a.eligible === b.eligible && near(a.rate, b.rate) : near(a.points, b.points)
+
+export function outcome(s: Core, closed: boolean, tiebreakWinner: string | null): Outcome {
+  const matches = counted(s)
+  const undrawn = s.games.filter(g => g.enabled && !matches.some(m => m.game_id === g.id))
+  const pending = matches.filter(m => !isPlayed(m)).length
+  const open: Outcome = { kind: 'open', undrawn, pending }
+  if (undrawn.length || !matches.some(isPlayed) || (pending && !closed)) return open
+
+  // Con todo jugado, el rendimiento y los puntos dan el mismo orden.
+  const rows = standings(s, true).filter(r => r.played > 0)
+  if (!rows.length) return open
+  // Si nadie llegó a la mitad, compiten todos los que jugaron: siempre hay campeón.
+  const pool = rows.some(r => r.eligible) ? rows.filter(r => r.eligible) : rows
+  const best = Math.max(...pool.map(r => r.rate))
+  const top = pool.filter(r => near(r.rate, best)).map(r => r.player)
+  if (top.length === 1) return { kind: 'champion', player: top[0] }
+  const winner = top.find(p => p.id === tiebreakWinner)
+  return winner ? { kind: 'champion', player: winner } : { kind: 'tie', players: top }
+}
+
+export type NewMatch = Pick<Match, 'game_id' | 'side_a' | 'side_b' | 'position'>
+
+function shuffle<T>(xs: T[], rnd: () => number): T[] {
+  const a = [...xs]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+/**
+ * Sortea lo que falta de un juego, respetando lo ya jugado.
+ * Sirve para el sorteo inicial (played = []) y para cuando alguien llega tarde o se va.
+ * Todos quedan con la misma cantidad de partidos; si es imposible, algunos juegan de más
+ * y cada partido les vale proporcionalmente menos.
+ */
+export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random): NewMatch[] | null {
+  const ids = players.filter(p => p.active).map(p => p.id)
+  const size = game.team_size, need = size * 2, n = ids.length
+  if (n < need) return null
+
+  const done = new Map(ids.map(id => [id, 0]))
+  for (const m of played) for (const id of [...m.side_a, ...m.side_b]) {
+    if (done.has(id)) done.set(id, done.get(id)! + 1)
+  }
+  const floor = Math.max(game.rounds, ...done.values())
+  const total = (t: number) => ids.reduce((sum, id) => sum + t - done.get(id)!, 0)
+  const fits = (left: Map<string, number>) => {
+    const sum = [...left.values()].reduce((a, b) => a + b, 0)
+    return sum % need === 0 && Math.max(0, ...left.values()) <= sum / need
+  }
+  // Primero, la menor cantidad pareja para todos.
+  let left: Map<string, number> | null = null
+  if (total(floor) === 0) return []
+  for (let t = floor; t < floor + need && !left; t++) {
+    const even = new Map(ids.map(id => [id, t - done.get(id)!]))
+    if (fits(even)) left = even
+    if (played.length) break // con partidos jugados, mejor sumar pocos extras que una vuelta entera
+  }
+  // Si no se puede, se agregan partidos extra de a uno a quienes menos tienen por jugar.
+  if (!left) {
+    left = new Map(ids.map(id => [id, floor - done.get(id)!]))
+    while (!fits(left)) {
+      const min = Math.min(...left.values())
+      const [pick] = shuffle([...left.keys()].filter(id => left!.get(id) === min), rnd)
+      left.set(pick, min + 1)
+    }
+  }
+
+  const seen0 = new Map<string, number>()
+  const pairKeys = (a: string[], b: string[]) => {
+    const keys: string[] = []
+    if (size === 2) keys.push('p' + [...a].sort().join(), 'p' + [...b].sort().join())
+    for (const x of a) for (const y of b) keys.push('r' + [x, y].sort().join())
+    return keys
+  }
+  for (const m of played) for (const k of pairKeys(m.side_a, m.side_b)) seen0.set(k, (seen0.get(k) ?? 0) + 1)
+
+  const start = played.reduce((max, m) => Math.max(max, m.position + 1), 0)
+  let best: NewMatch[] = [], bestCost = Infinity
+  for (let attempt = 0; attempt < 200 && bestCost > 0; attempt++) {
+    const rest = new Map(left), seen = new Map(seen0), out: NewMatch[] = []
+    let cost = 0
+    const count = [...rest.values()].reduce((a, b) => a + b, 0) / need
+    for (let i = 0; i < count; i++) {
+      // Primero quienes más partidos tienen por jugar; el resto, al azar.
+      const pick = shuffle([...rest.keys()].filter(id => rest.get(id)! > 0), rnd)
+        .sort((x, y) => rest.get(y)! - rest.get(x)!).slice(0, need)
+      const mixed = shuffle(pick, rnd)
+      const side_a = mixed.slice(0, size), side_b = mixed.slice(size)
+      for (const k of pairKeys(side_a, side_b)) {
+        const times = seen.get(k) ?? 0
+        cost += times * (k[0] === 'p' ? 5 : 1)
+        seen.set(k, times + 1)
+      }
+      pick.forEach(id => rest.set(id, rest.get(id)! - 1))
+      out.push({ game_id: game.id, side_a, side_b, position: start + i })
+    }
+    if (cost < bestCost) { bestCost = cost; best = out }
+  }
+  return best
+}
+
+/** Un partido pendiente por juego, sin repetir personas y dando prioridad a quien jugó menos. */
+export function nextUp(s: Core): Match[] {
+  const matches = counted(s), load = new Map<string, number>()
+  for (const m of matches) if (isPlayed(m)) for (const id of [...m.side_a, ...m.side_b]) load.set(id, (load.get(id) ?? 0) + 1)
+  const people = (m: Match) => [...m.side_a, ...m.side_b]
+  const weight = (m: Match) => people(m).reduce((sum, id) => sum + (load.get(id) ?? 0), 0) / people(m).length
+  const pending = matches.filter(m => !isPlayed(m)).sort((a, b) => weight(a) - weight(b) || a.position - b.position)
+  const busy = new Set<string>(), out: Match[] = []
+  // Primero los de parejas: son los más difíciles de armar.
+  for (const g of s.games.filter(g => g.enabled).sort((a, b) => b.team_size - a.team_size)) {
+    const m = pending.find(m => m.game_id === g.id && !people(m).some(id => busy.has(id)))
+    if (!m) continue
+    out.push(m)
+    people(m).forEach(id => busy.add(id))
+  }
+  return out
+}
+
+export function splitExpenses(expenses: Expense[], payers: number, discount: number) {
+  const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
+  if (!total || payers < 2) return null
+  const share = total / payers
+  const champion = share * (1 - discount / 100)
+  return {
+    total, payers, share,
+    champion: Math.ceil(champion - 1e-9),
+    others: Math.ceil((total - champion) / (payers - 1) - 1e-9),
+  }
+}
