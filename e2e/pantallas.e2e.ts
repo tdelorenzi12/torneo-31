@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { direccion, escenas, preludio, respuesta } from './escenas'
 import { album, torneo } from './torneo'
 
 const link = `/t/${torneo.tournament.slug}`
@@ -327,4 +328,29 @@ test.describe('en los demás celulares', () => {
     await expect.poll(() => names.length).toBe(2)
     expect(names[0]).toMatch(/^boni-day-2026-12-31-.+\.jpg$/)
   })
+})
+
+test('si a alguien le falta partido, quien organiza lo ve en Hoy y al sortear entran todos', async ({ page }) => {
+  const e = escenas.find(x => x.nombre === 'organizador: alguien quedó sin partido')!
+  await page.addInitScript(preludio(e, 'sb-base-auth-token'))
+  type M = { game_id: string; side_a: string[]; side_b: string[]; score_a: number | null }
+  const datos = e.datos as { players: { id: string }[]; matches: M[] }
+  let sent: { p_games: string[]; p_matches: M[] } | undefined
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (route.request().url().includes('/rpc/replace_pending')) sent = route.request().postDataJSON()
+    return route.fulfill({ json: respuesta(e, route.request().url()), headers: cors })
+  })
+  await page.routeWebSocket(/base\.invalid/, () => {})
+  await page.goto(direccion(e))
+  const host = page.locator('.host')
+  await expect(host).toContainText('para que jueguen todos')
+  await host.getByRole('button', { name: 'Sortear' }).click()
+  await expect.poll(() => sent?.p_games.length ?? 0).toBeGreaterThan(0)
+  // Contando lo ya jugado, en cada juego sorteado entran los siete.
+  for (const g of sent!.p_games) {
+    const own = [...datos.matches.filter(m => m.score_a !== null), ...sent!.p_matches].filter(m => m.game_id === g)
+    expect([...new Set(own.flatMap(m => [...m.side_a, ...m.side_b]))].sort()).toEqual(datos.players.map(x => x.id).sort())
+  }
 })
