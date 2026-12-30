@@ -42,6 +42,17 @@ export function useTournament(slug: string) {
   const [isOwner, setIsOwner] = useState(false)
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const latest = useRef(0)
+  const signedIn = useRef(false)
+  const askAgain = useRef(false)
+
+  const checkOwner = useCallback(async () => {
+    if (!signedIn.current) { askAgain.current = false; return setIsOwner(false) }
+    const { data, error } = await supabase.from('tournaments').select('id').eq('slug', slug).maybeSingle()
+    if (!signedIn.current) return
+    // Sin respuesta no se sabe: queda como estaba y se vuelve a preguntar en la próxima actualización.
+    askAgain.current = !!error
+    if (!error) setIsOwner(!!data)
+  }, [slug])
 
   const refresh = useCallback(async () => {
     const turn = ++latest.current
@@ -50,7 +61,8 @@ export function useTournament(slug: string) {
     if (error) return setStatus('offline')
     setData(data as Snapshot | null)
     setStatus(data ? 'ok' : 'missing')
-  }, [slug])
+    if (askAgain.current) checkOwner()
+  }, [slug, checkOwner])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -69,14 +81,9 @@ export function useTournament(slug: string) {
   }, [slug, refresh])
 
   useEffect(() => {
-    const check = async (signedIn: boolean) => {
-      if (!signedIn) return setIsOwner(false)
-      const { data } = await supabase.from('tournaments').select('id').eq('slug', slug).maybeSingle()
-      setIsOwner(!!data)
-    }
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => { setTimeout(() => check(!!session), 0) })
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => { signedIn.current = !!session; setTimeout(checkOwner, 0) })
     return () => sub.subscription.unsubscribe()
-  }, [slug])
+  }, [checkOwner])
 
   /** Después de guardar: refresca acá y avisa a los demás. */
   const changed = useCallback(async () => {
