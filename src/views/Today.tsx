@@ -4,6 +4,7 @@ import { dayOf, isPlayed, nextFor, nextUp, outcome, ranking, resultFor, surveySt
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon, type IconName } from './Icon'
+import { Eve } from './NewYear'
 import { missingStep, drawSeen, Seats } from './Story'
 import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, names, nameOf, num, peopleOf, redraw, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
@@ -11,7 +12,7 @@ type All = Props & { join: () => void; login: () => void }
 
 /** Hoy: arriba, lo único que hay que hacer ahora. Abajo, el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Now {...props} /><Host {...props} /><Board {...props} /><Latest {...props} /></div>
+  return <div className="today"><Now {...props} /><Eve {...props} /><Host {...props} /><Board {...props} /><Latest {...props} /></div>
 }
 
 function Card({ color = '', title, children, faces, action, onClick, small }: { color?: string; title: string; children?: ReactNode; faces?: ReactNode; action?: string; onClick?: () => void; small?: string }) {

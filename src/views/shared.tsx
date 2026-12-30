@@ -32,9 +32,7 @@ export const hasScore = (m: Match) => isPlayed(m) && m.score_a! + m.score_b! > 1
 
 export { Notice }
 
-/** Recuerdos de este teléfono. En navegación privada pueden no guardarse, y no pasa nada. */
-export const recall = (key: string) => { try { return localStorage.getItem(key) ?? '' } catch { return '' } }
-export const remember = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* navegación privada */ } }
+export { recall, remember } from '../lib/memory'
 
 export const activeOf = (s: Snapshot) => s.players.filter(p => p.active)
 export const gameOf = (s: Snapshot, m: Match) => s.games.find(g => g.id === m.game_id)!
