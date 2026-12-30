@@ -105,10 +105,10 @@ function shuffle<T>(xs: T[], rnd: () => number): T[] {
 /**
  * Sortea lo que falta de un juego, respetando lo ya jugado.
  * Sirve para el sorteo inicial (played = []) y para cuando alguien llega tarde o se va.
- * Todos quedan con la misma cantidad de partidos; si es imposible, algunos juegan de más
- * y cada partido les vale proporcionalmente menos.
+ * Cada uno juega `rounds` partidos (uno). Si no da justo, se agregan los menos posibles: quien
+ * juega de más es quien menos partidos tiene en los otros juegos (`load`), y cada uno le vale menos.
  */
-export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random, answers: Answers = {}): NewMatch[] | null {
+export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random, answers: Answers = {}, load = new Map<string, number>()): NewMatch[] | null {
   const ids = players.filter(p => p.active).map(p => p.id)
   const voted = hasVotes(game, answers)
   const size = game.team_size, need = size * 2, n = ids.length
@@ -118,28 +118,13 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
   for (const m of played) for (const id of [...m.side_a, ...m.side_b]) {
     if (done.has(id)) done.set(id, done.get(id)! + 1)
   }
-  const floor = Math.max(game.rounds, ...done.values())
-  const total = (t: number) => ids.reduce((sum, id) => sum + t - done.get(id)!, 0)
-  const fits = (left: Map<string, number>) => {
-    const sum = [...left.values()].reduce((a, b) => a + b, 0)
-    return sum % need === 0 && Math.max(0, ...left.values()) <= sum / need
-  }
-  // Primero, la menor cantidad pareja para todos.
-  let left: Map<string, number> | null = null
-  if (total(floor) === 0) return []
-  for (let t = floor; t < floor + need && !left; t++) {
-    const even = new Map(ids.map(id => [id, t - done.get(id)!]))
-    if (fits(even)) left = even
-    if (played.length) break // con partidos jugados, mejor sumar pocos extras que una vuelta entera
-  }
-  // Si no se puede, se agregan partidos extra de a uno a quienes menos tienen por jugar.
-  if (!left) {
-    left = new Map(ids.map(id => [id, floor - done.get(id)!]))
-    while (!fits(left)) {
-      const min = Math.min(...left.values())
-      const [pick] = shuffle([...left.keys()].filter(id => left!.get(id) === min), rnd)
-      left.set(pick, min + 1)
-    }
+  const left = new Map(ids.map(id => [id, Math.max(0, game.rounds - done.get(id)!)]))
+  const sum = () => [...left.values()].reduce((a, b) => a + b, 0)
+  if (!sum()) return []
+  while (sum() % need || Math.max(...left.values()) > sum() / need) {
+    const [pick] = shuffle(ids, rnd).sort((x, y) =>
+      left.get(x)! - left.get(y)! || done.get(x)! - done.get(y)! || (load.get(x) ?? 0) - (load.get(y) ?? 0))
+    left.set(pick, left.get(pick)! + 1)
   }
 
   const seen0 = new Map<string, number>()
@@ -175,6 +160,18 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
     if (cost < bestCost) { bestCost = cost; best = out }
   }
   return best
+}
+
+/** Sortea varios juegos juntos, repartiendo entre todos los partidos de más. `kept` es lo que no se vuelve a sortear. */
+export function drawGames(games: Game[], players: Player[], kept: Match[], rnd = Math.random, answers: Answers = {}): NewMatch[] {
+  const load = new Map<string, number>(), again = new Set(games.map(g => g.id))
+  const add = (m: NewMatch) => [...m.side_a, ...m.side_b].forEach(id => load.set(id, (load.get(id) ?? 0) + 1))
+  kept.filter(m => !again.has(m.game_id)).forEach(add)
+  return games.flatMap(g => {
+    const own = kept.filter(m => m.game_id === g.id), next = drawPending(g, players, own, rnd, answers, load) ?? []
+    ;[...own, ...next].forEach(add)
+    return next
+  })
 }
 
 /**

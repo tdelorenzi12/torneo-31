@@ -195,7 +195,7 @@ function Table(props: Props) {
       </ol>
       <details>
         <summary>Cómo se puntúa</summary>
-        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos: si en uno te tocan más de 2 partidos, cada uno vale proporcionalmente menos.</p>
+        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego se juega una sola vez y da hasta 6 puntos. Si no da justo y te toca jugar dos partidos en uno, cada uno vale la mitad.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Si hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
       </details>

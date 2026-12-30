@@ -103,7 +103,6 @@ const IDEAS = ['Penales', 'Jueguitos', 'Fútbol tenis', 'Truco', 'Pulseada', 'Te
 export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?: (id: string) => void }) {
   const [name, setName] = useState('')
   const [size, setSize] = useState<1 | 2>(1)
-  const [rounds, setRounds] = useState(2)
   const [draws, setDraws] = useState(false)
   const [busy, once] = useOnce()
   const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s)
@@ -115,7 +114,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
     if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
     let id = ''
     once(async () => { if (await save(async () => {
-      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
+      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds: 1, allow_draw: draws, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
       if (enough) await redraw(s, [data as Game], s.players)
@@ -128,10 +127,6 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
       <div className="pair" role="group" aria-label="Formato">
         <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
         <button type="button" aria-pressed={size === 2} onClick={() => setSize(2)}>Parejas</button>
-      </div>
-      <div className="pair" role="group" aria-label="Partidos por persona">
-        <button type="button" aria-pressed={rounds === 1} onClick={() => setRounds(1)}>Corto: 1 partido</button>
-        <button type="button" aria-pressed={rounds === 2} onClick={() => setRounds(2)}>Normal: 2 partidos</button>
       </div>
       <label className="check"><input type="checkbox" checked={draws} onChange={e => setDraws(e.target.checked)} />Puede terminar empatado</label>
       <button className="primary" disabled={busy}>{enough ? 'Crear y sortear' : 'Crear juego'}</button>
@@ -162,7 +157,6 @@ function Games({ s, save, go }: Props) {
             <summary><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
             {closed ? null : !g.enabled ? <button onClick={() => set(g, { enabled: true })}>Volver a sumarlo</button> : <div className="stack">
               {!all.length && <label>Formato<select value={g.team_size} onChange={e => set(g, { team_size: +e.target.value as 1 | 2 })}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
-              <label>Partidos por persona, como mínimo<select value={g.rounds} onChange={e => set(g, { rounds: +e.target.value })}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select></label>
               <label className="check"><input type="checkbox" checked={g.allow_draw} onChange={e => set(g, { allow_draw: e.target.checked })} />Puede terminar empatado</label>
               {all.length > done && <Confirm onConfirm={() => save(() => redraw(s, [g], s.players), 'Sorteado')}>Sortear de nuevo lo pendiente</Confirm>}
               <Confirm onConfirm={() => remove(g)}>Quitar este juego</Confirm>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Notice, replacePending, rpc, run } from '../lib/db'
-import { drawPending, isPlayed, needsTeams, surveyState } from '../lib/rules'
+import { drawGames, isPlayed, needsTeams, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
 /** `undo` permite deshacer la acción desde Partidos. */
@@ -42,14 +42,14 @@ export function useOnce() {
 
 /** Primer sorteo después del cuestionario, desde el teléfono de cualquier jugador. Si otro ya lo hizo, no cambia nada. */
 export function firstDraw(s: Snapshot) {
-  const matches = s.games.filter(g => g.enabled).flatMap(g => drawPending(g, s.players, [], Math.random, s.answers) ?? [])
+  const matches = drawGames(s.games.filter(g => g.enabled), s.players, [], Math.random, s.answers)
   return matches.length ? rpc('first_draw', { p_tournament: s.tournament.id, p_matches: matches }) : Promise.resolve(false)
 }
 
 /** Vuelve a sortear lo pendiente de esos juegos con estos jugadores. Lo jugado queda. */
 export function redraw(s: Snapshot, games: Game[], players: Player[]) {
   if (!games.length) return Promise.resolve()
-  const next = games.flatMap(g => drawPending(g, players, s.matches.filter(m => m.game_id === g.id && isPlayed(m)), Math.random, s.tournament.survey_done_at ? s.answers : {}) ?? [])
+  const next = drawGames(games, players, s.matches.filter(m => isPlayed(m) || !games.some(g => g.id === m.game_id)), Math.random, s.tournament.survey_done_at ? s.answers : {})
   return run(replacePending(s.tournament.id, games.map(g => g.id), next))
 }
 /** Link para compartir. Las otras direcciones de Vercel pueden pedir iniciar sesión, así que siempre se pasa la pública. */
