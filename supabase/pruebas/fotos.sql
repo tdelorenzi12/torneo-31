@@ -12,7 +12,7 @@ create function pg_temp.sube(f uuid) returns void language sql as $$
 
 -- 0 organiza y juega; 1 y 2 juegan; 3 tiene cuenta pero no es del torneo. 4 organiza otro.
 insert into auth.users (id, email) select pg_temp.id(n), n || '@fotos' from generate_series(0, 4) n;
-insert into public.tournaments (id, owner_id, slug, name) values (pg_temp.id(9), pg_temp.id(0), 'fotos-abcdefghjkmn', 'Fotos'), (pg_temp.id(10), pg_temp.id(4), 'otro-abcdefghjkmn', 'Otro');
+insert into public.tournaments (id, owner_id, slug, name, opened_at) values (pg_temp.id(9), pg_temp.id(0), 'fotos-abcdefghjkmn', 'Fotos', now()), (pg_temp.id(10), pg_temp.id(4), 'otro-abcdefghjkmn', 'Otro', now());
 insert into public.players (id, tournament_id, name, user_id) select pg_temp.id(n), pg_temp.id(9), 'F' || n, pg_temp.id(n) from generate_series(0, 2) n;
 insert into public.players (id, tournament_id, name, user_id) values (pg_temp.id(4), pg_temp.id(10), 'F4', pg_temp.id(4));
 insert into public.games (id, tournament_id, name) values (pg_temp.id(8), pg_temp.id(9), 'Dardos');
