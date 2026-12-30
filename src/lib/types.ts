@@ -8,6 +8,8 @@ export type Tournament = {
 export type Game = {
   id: string; name: string; team_size: 1 | 2; allow_draw: boolean
   rounds: number; enabled: boolean; note: string; position: number
+  /** El dibujo elegido. Vacío: se adivina por el nombre. */
+  icon?: string | null
 }
 export type Player = { id: string; name: string; active: boolean; /** Ya tiene cuenta. */ linked?: boolean; /** Cuándo cambió su foto. */ photo_at?: string | null }
 export type Match = {

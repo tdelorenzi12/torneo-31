@@ -3,6 +3,7 @@ import { replacePending, run, supabase } from '../lib/db'
 import { isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
+import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
 import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', cuestionario: 'Cuestionario', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
@@ -97,11 +98,19 @@ function Players({ s, save, go }: Props) {
 
 const IDEAS = ['Penales', 'Jueguitos', 'Fútbol tenis', 'Truco', 'Pulseada', 'Tejo']
 
+const IconPicker = ({ value, onPick }: { value: GameIcon; onPick: (icon: GameIcon) => void }) => (
+  <div className="icons" role="group" aria-label="Dibujo del juego">
+    {(Object.keys(GAME_ICONS) as GameIcon[]).map(k => <button key={k} type="button" aria-label={GAME_ICONS[k]} aria-pressed={value === k} onClick={() => onPick(k)}><Icon name={k} size={28} /></button>)}
+  </div>
+)
+
 /** Alta de un juego en el momento: se crea y se sortea de una. */
 export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?: (id: string) => void }) {
   const [name, setName] = useState('')
   const [size, setSize] = useState<1 | 2>(1)
   const [draws, setDraws] = useState(false)
+  // Mientras no toque ninguno, el dibujo sigue al nombre.
+  const [icon, setIcon] = useState<GameIcon | null>(null)
   const [busy, once] = useOnce()
   const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s)
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
@@ -112,16 +121,17 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
     if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
     let id = ''
     once(async () => { if (await save(async () => {
-      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds: 1, allow_draw: draws, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
+      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds: 1, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
       if (enough) await redraw(s, [data as Game], s.players)
-    }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); onDone?.(id) } })
+    }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); setIcon(null); onDone?.(id) } })
   }
   return (
     <form className="stack form" onSubmit={add}>
       <label>¿A qué juegan?<input maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="Inventen uno" /></label>
       <div className="chips wraps start">{IDEAS.filter(x => !used.has(x.toLowerCase())).map(x => <button key={x} type="button" aria-pressed={name === x} onClick={() => setName(x)}>{x}</button>)}</div>
+      <div className="stack"><b>Elegí el dibujo</b><IconPicker value={gameIcon({ name, icon })} onPick={setIcon} /></div>
       <div className="pair" role="group" aria-label="Formato">
         <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
         <button type="button" aria-pressed={size === 2} onClick={() => setSize(2)}>Parejas</button>
@@ -152,9 +162,10 @@ function Games({ s, save, go }: Props) {
         const all = s.matches.filter(m => m.game_id === g.id), done = all.filter(isPlayed).length
         return (
           <details key={g.id} className={`game ${tint(s, g)}`}>
-            <summary><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
+            <summary><Icon name={gameIcon(g)} size={30} /><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
             {closed ? null : !g.enabled ? <button onClick={() => set(g, { enabled: true })}>Volver a sumarlo</button> : <div className="stack">
               {!all.length && <label>Formato<select value={g.team_size} onChange={e => set(g, { team_size: +e.target.value as 1 | 2 })}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
+              <div className="stack"><b>Dibujo</b><IconPicker value={gameIcon(g)} onPick={icon => set(g, { icon }, 'Dibujo cambiado')} /></div>
               <label className="check"><input type="checkbox" checked={g.allow_draw} onChange={e => set(g, { allow_draw: e.target.checked })} />Puede terminar empatado</label>
               {all.length > done && <Confirm onConfirm={() => save(() => redraw(s, [g], s.players), 'Sorteado')}>Sortear de nuevo lo pendiente</Confirm>}
               <Confirm onConfirm={() => remove(g)}>Quitar este juego</Confirm>
