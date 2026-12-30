@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createTournament, myTournaments, supabase, type Mine as MineData } from '../lib/db'
 import { Face } from './Face'
+import { PasteInvite } from './Install'
 import { Login } from './Login'
 
 export function Home() {
@@ -13,7 +14,7 @@ export function Home() {
   return (
     <div className="page narrow">
       <header><div className="faces"><Face index={1} size={64} /><Face index={0} size={84} crown /><Face index={3} size={64} /></div><h1>Boni Day</h1></header>
-      {session === undefined ? <p className="card">Cargando…</p> : session ? <Mine email={session.user.email ?? ''} /> : <div className="card stack"><h2>Entrar</h2><p className="mute">Si es tu primera vez, abrí la invitación que te mandaron: ahí creás tu cuenta.</p><Login /></div>}
+      {session === undefined ? <p className="card">Cargando…</p> : session ? <Mine email={session.user.email ?? ''} /> : <div className="card stack"><h2>Entrar</h2><p className="mute">Si es tu primera vez, abrí la invitación que te mandaron: ahí creás tu cuenta.</p><Login /><PasteInvite /></div>}
     </div>
   )
 }

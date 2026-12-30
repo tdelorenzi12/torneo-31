@@ -217,13 +217,13 @@ function Invite({ s, save, go }: Props) {
     return () => { current = false; clearTimeout(retry) }
   }, [pending])
   const send = (p: Player) => {
-    const text = `${p.name}, esta es tu invitación para ${s.tournament.name}. Es solo tuya y sirve una sola vez:`, url = `${publicLink()}#i=${codes[p.id]}`
+    const text = `${p.name}, esta es tu invitación para ${s.tournament.name}. Es solo tuya y sirve una sola vez. Abrila en tu celular e instalá la app:`, url = `${publicLink()}#i=${codes[p.id]}`
     if (navigator.share) navigator.share({ text, url }).catch(() => {})
     else save(() => navigator.clipboard.writeText(`${text} ${url}`), `Invitación de ${p.name} copiada`)
   }
   return (
     <div className="stack">
-      <p>Solo entra quien tiene su invitación. Mandale a cada uno la suya: sirve una sola vez, y nadie más puede ver el torneo.</p>
+      <p>Solo entra quien tiene su invitación. Mandale a cada uno la suya: le hace instalar la app en su celular, sirve una sola vez, y nadie más puede ver el torneo.</p>
       {failed && <p className="error" role="status">No se pudieron cargar las invitaciones. Volvemos a probar solos.</p>}
       {active.map(p => (
         <div className="line row" key={p.id}>

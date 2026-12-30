@@ -2,6 +2,12 @@
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
 
+// Al abrir la app sin conexión, algo mejor que la pantalla de error del navegador. Tener esto también habilita el botón de instalar.
+const OFFLINE = '<!doctype html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Boni Day</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;box-sizing:border-box;background:#5a2fd6;color:#fff;font:700 20px system-ui;text-align:center">No hay conexión.<button onclick="location.reload()" style="font:inherit;padding:14px 24px;border:0;border-radius:16px;background:#ffd12e;color:#2b1055">Probar de nuevo</button>'
+self.addEventListener('fetch', e => {
+  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } })))
+})
+
 self.addEventListener('push', e => {
   let n = {}
   try { n = e.data.json() } catch { /* sin datos: igual hay que mostrar algo, o el iPhone corta los avisos */ }

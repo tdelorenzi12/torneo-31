@@ -5,6 +5,7 @@ import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon } from './Icon'
+import { PasteInvite } from './Install'
 import { Login } from './Login'
 import { slide } from './Nav'
 import { activeOf, Confirm, indexOf, names as list, nameOf, peopleOf, recall, remember, tint, useOnce, versus, type Props } from './shared'
@@ -183,6 +184,7 @@ export function Locked({ email, invite }: { email: string; invite: boolean }) {
   if (email) return (
     <Page color="tint-0" title="No estás en este torneo">
       <p>{invite ? 'Esa invitación ya se usó o no sirve.' : 'Esta cuenta no está en la lista, o el link está incompleto.'} Si vas a jugar, pedile tu invitación a quien organiza.</p>
+      <PasteInvite />
       <div className="hello"><Face index={0} mood="sad" size={150} /></div>
       <SignOut email={email} />
     </Page>
@@ -191,6 +193,7 @@ export function Locked({ email, invite }: { email: string; invite: boolean }) {
     <Page color="tint-0" title="Es solo para invitados">
       <p>{invite ? 'Esa invitación ya se usó o no sirve. Si ya te sumaste, entrá con tu cuenta; si no, pedile otra a quien organiza.' : 'Si ya te sumaste, entrá con tu cuenta. Si es tu primera vez, abrí la invitación que te mandaron.'}</p>
       <Login />
+      <PasteInvite />
     </Page>
   )
 }

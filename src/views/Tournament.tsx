@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTournament } from '../lib/db'
-import { installed, keepPush, pushState } from '../lib/push'
+import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
+import { keepPush, pushState } from '../lib/push'
 import { isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
 import { Icon } from './Icon'
+import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
 import { Money, NewExpense, Split } from './Money'
 import { Pager, Screen, Sheet, slide, useRoute } from './Nav'
@@ -29,10 +31,16 @@ export function TournamentPage({ slug }: { slug: string }) {
   const { data: s, status, isOwner, email, photos, changed, ready } = useTournament(slug, invite)
   // Queda en la dirección hasta sumarse, por si se recarga a mitad de camino. Después ya no sirve.
   const inside = !!s && !s.invited
+  const [install, setInstall] = useState(needsInstall)
+  useEffect(() => { if (invite) rememberTournament(slug, invite) }, [slug, invite])
+  useEffect(() => { if (inside) rememberTournament(slug) }, [slug, inside])
   useEffect(() => { if (inside && inviteInUrl()) history.replaceState(history.state, '', '#hoy') }, [inside])
   // Al salir de la cuenta no queda nada que ver: quien vuelva a entrar arranca en Hoy.
   const out = status === 'missing' && ready
-  useEffect(() => { if (out && !inviteInUrl()) history.replaceState(null, '', '#hoy') }, [out])
+  useEffect(() => {
+    if (out && !inviteInUrl()) history.replaceState(null, '', '#hoy')
+    if (out && invite) rememberTournament(slug) // esa invitación ya no sirve
+  }, [out, slug, invite])
   // Abrir una invitación con el torneo ya abierto cambia solo el final de la dirección: hay que volver a empezar.
   useEffect(() => {
     const opened = () => { if (inviteInUrl()) location.reload() }
@@ -76,6 +84,8 @@ export function TournamentPage({ slug }: { slug: string }) {
   const [waited, setWaited] = useState(false)
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t) }, [])
 
+  // Al tocar el aviso de Año Nuevo se ve el saludo, aunque se abra en el navegador.
+  if (install && !greet && (out || s)) return <Install name={s?.players.find(p => p.id === s.invited)?.name} used={out && !!invite} skip={() => { stayInBrowser(); setInstall(false) }} />
   if (out) return <Locked email={email} invite={!!invite} />
   if (!s || (!ready && !waited)) return (
     <div className="splash">
@@ -104,13 +114,12 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const close = useCallback(() => slide('back', () => setEntry('closed')), [])
   const join = () => slide('next', () => setEntry('open'))
 
-  // Quien agregó la app al inicio lo hizo por los avisos: es lo primero que ve. Después la dirección puede haber quedado en esa pantalla.
+  // En la app instalada los avisos se ofrecen al entrar; a quien recién se suma, después de la bienvenida. Después la dirección puede haber quedado en esa pantalla.
   const slug = s.tournament.slug
   const [offer, setOffer] = useState(() => offersPush(slug))
   useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
-  if (offer && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
-
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
+  if (offer && ready && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (over === 'grupos') return <DrawStory {...props} />
 

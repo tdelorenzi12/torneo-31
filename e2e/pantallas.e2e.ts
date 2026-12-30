@@ -13,6 +13,10 @@ async function fakeBase(page: Page, answer: unknown) {
   await page.routeWebSocket(/base\.invalid/, () => {})
 }
 
+/** Como si se hubiera abierto desde el ícono de la pantalla de inicio. */
+const fromIcon = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+const code = '0123456789abcdef0123456789abcdef'
+
 test.beforeEach(({ page }) => {
   errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -20,10 +24,12 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]))
 
 test('un jugador recorre las cuatro secciones y las novedades', async ({ page }) => {
+  await fromIcon(page)
   await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
   await fakeBase(page, { ...torneo, me: torneo.players[0].id })
   await page.addInitScript(k => localStorage.setItem(k, '1'), 'sinfoto:' + torneo.tournament.slug)
   await page.goto(link)
+  await page.getByRole('button', { name: 'Cerrar' }).click() // la app instalada ofrece los avisos al entrar
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
@@ -45,6 +51,7 @@ test('un jugador recorre las cuatro secciones y las novedades', async ({ page })
 })
 
 test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => {
+  await fromIcon(page)
   await fakeBase(page, null)
   await page.goto(link)
   await expect(page.getByRole('heading', { name: 'Es solo para invitados' })).toBeVisible()
@@ -54,7 +61,7 @@ test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => 
 
 test('la invitación saluda a su dueño y deja crear la cuenta', async ({ page }) => {
   await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
-  const code = '0123456789abcdef0123456789abcdef'
+  await fromIcon(page)
   const asked = page.waitForRequest(r => r.url().includes('/rpc/get_tournament'))
   await page.goto(`${link}#i=${code}`)
   expect((await asked).postDataJSON().p_invite).toBe(code)
@@ -74,4 +81,84 @@ test('la entrada pide el mail', async ({ page }) => {
   await fakeBase(page, null)
   await page.goto('/')
   await expect(page.getByLabel('Mail')).toBeVisible()
+})
+
+test('en el celular el link hace instalar la app, y queda una salida', async ({ page }) => {
+  await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
+  await page.goto(`${link}#i=${code}`)
+  await expect(page.getByRole('heading', { name: 'Instalá Boni Day' })).toBeVisible()
+  await expect(page.getByText('Beto, esta es tu invitación')).toBeVisible()
+  await expect(page.getByText('Agregar a inicio')).toBeVisible()
+  // El ícono guarda esta dirección: tiene que llevar la invitación, y el manifiesto no puede cambiarla.
+  expect(page.url()).toContain('#i=' + code)
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href)).json())
+  expect(manifest.start_url).toBeUndefined()
+  await page.getByRole('button', { name: /seguir en el navegador/ }).click()
+  await expect(page.getByText('Esta invitación es para Beto')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Esta invitación es para Beto')).toBeVisible()
+})
+
+test('sin invitación, instalar no cuenta nada del torneo', async ({ page }) => {
+  await fakeBase(page, null)
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Instalá Boni Day' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(torneo.tournament.name)
+})
+
+test('la app instalada acepta una invitación pegada', async ({ page }) => {
+  await fromIcon(page)
+  await fakeBase(page, null)
+  await page.goto(link)
+  await page.getByText('Tengo una invitación').click()
+  await page.getByLabel(/Copiá el mensaje/).fill('hola')
+  await page.getByRole('button', { name: 'Usar mi invitación' }).click()
+  await expect(page.getByText('Ahí no hay una invitación')).toBeVisible()
+  await page.unrouteAll()
+  await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
+  await page.getByLabel(/Copiá el mensaje/).fill(`Beto, esta es tu invitación: https://boni-day.vercel.app${link}#i=${code}`)
+  await page.getByRole('button', { name: 'Usar mi invitación' }).click()
+  await expect(page.getByText('Esta invitación es para Beto')).toBeVisible()
+})
+
+test.describe('en un celular que deja instalar con un botón', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' })
+
+  test('instala, y el ícono sigue desde la invitación', async ({ page, context }) => {
+    await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
+    await page.goto(`${link}#i=${code}`)
+    await page.getByRole('button', { name: 'Instalar', exact: true }).click()
+    await expect(page.getByText('Agregar a pantalla principal')).toBeVisible()
+    const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href)).json())
+    expect(manifest.start_url).toBe('/')
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => { dispatchEvent(new Event('appinstalled')) } })))
+    await expect(page.getByText('Agregar a pantalla principal')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Instalar', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '¡Ya casi!' })).toBeVisible()
+
+    const app = await context.newPage()
+    await fromIcon(app)
+    await fakeBase(app, { ...torneo, invited: torneo.players[1].id })
+    await app.goto('/')
+    await expect(app.getByText('Esta invitación es para Beto')).toBeVisible()
+    expect(app.url()).toContain(`${link}#i=${code}`)
+  })
+})
+
+test.describe('adentro de otra aplicación', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36' })
+  test('manda al navegador con la invitación', async ({ page }) => {
+    await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
+    await page.goto(`${link}#i=${code}`)
+    await expect(page.getByRole('link', { name: 'Abrir en el navegador' })).toHaveAttribute('href', `intent://localhost:4174${link}#i=${code}#Intent;scheme=https;end`)
+  })
+})
+
+test.describe('en una computadora', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', isMobile: false, hasTouch: false })
+  test('se usa en el navegador', async ({ page }) => {
+    await fakeBase(page, null)
+    await page.goto(link)
+    await expect(page.getByRole('heading', { name: 'Es solo para invitados' })).toBeVisible()
+  })
 })

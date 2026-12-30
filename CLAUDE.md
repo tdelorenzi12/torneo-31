@@ -9,7 +9,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
 - `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego lo elige el organizador (`games.icon`) y, si no eligió, sale del nombre.
 - `src/views/Organize.tsx`: lo del organizador, una cosa por pantalla (jugadores, juegos, cuestionario, invitar, cierre). `Face.tsx`: los personajes.
-- `NewYear.tsx`: Año Nuevo (invitación en Hoy, activar avisos, cuenta regresiva y saludo). `src/lib/push.ts`: el permiso y la suscripción del celular. `public/sw.js`: muestra el aviso con la app cerrada; no guarda páginas.
+- `Install.tsx` y `src/lib/install.ts`: instalar la app desde el link, y volver al torneo al abrir el ícono.
+- `NewYear.tsx`: Año Nuevo (invitación en Hoy, activar avisos, cuenta regresiva y saludo). `src/lib/push.ts`: el permiso y la suscripción del celular. `public/sw.js`: muestra el aviso con la app cerrada y una pantalla propia sin conexión; no guarda páginas.
 - `supabase/functions/avisos/`: manda los avisos pendientes. Se publica aparte, con `verify_jwt` en false.
 - `supabase/migrations/`: esquema. Proyecto `qykepftvznrzrbtskgqt` (São Paulo). Solo quien está en la tabla `admins` crea torneos; se agrega gente por SQL. Las migraciones van antes que el sitio, y el nombre del archivo lleva la versión con la que quedó en la base.
 
@@ -28,6 +29,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Solo entra quien el organizador anotó en Jugadores. Cada jugador nace con su código en `player_invites` (lo lee solo el dueño) y se le manda por `/t/:slug#i=<código>` desde Invitar. Sirve hasta que alguien se vincula; Desvincular lo cambia. Un mail en una lista no alcanzaría: nadie verifica los mails al registrarse.
 - `get_tournament` devuelve nulo a quien no es dueño, ni jugador vinculado, ni trae una invitación sin usar, igual que si el torneo no existiera (`Locked`). Toda función nueva que lea datos del torneo tiene que comprobar `is_member`.
 - El dueño es el único que se suma sin invitación, eligiéndose de la lista. `player_hints` quedó sin uso.
+- En el celular la app se usa instalada: quien abre el link en el navegador ve solo `Install` (`needsInstall`), con una salida chica para seguir ahí. En una computadora se usa en el navegador. Es comodidad, no seguridad: lo que ve cada uno lo decide siempre la base.
+- La cuenta se crea adentro de la app, porque en iPhone y iPad el ícono no comparte la sesión con el navegador. La invitación llega de dos maneras: `manifest.webmanifest` no lleva `start_url` a propósito, así el ícono guarda la dirección completa; `app.webmanifest`, para los demás, abre `/` y `lastTournament` sigue desde ahí. Si se pierde, se pega (`PasteInvite`).
 - Selfie: el teléfono la recorta a 256 px (`photo.ts`) y va a `player_photos` con `set_photo`. `get_photos` se pide solo cuando cambia algún `photo_at`. `Face` la muestra sola a partir del contexto `Photos`.
 - Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ven todos los del torneo.
 - Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
@@ -43,7 +46,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Las secciones reemplazan la dirección (`#tabla`); lo que se abre encima se apila en el historial. Siempre con `go` y `back`.
 - En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
-- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto y si ya vio el sorteo. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
+- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto, si ya vio el sorteo y a qué torneo volver. Ese último lleva la invitación solo hasta que se usa. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado

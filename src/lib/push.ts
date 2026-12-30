@@ -1,13 +1,10 @@
+import { installed, isApple } from './install'
 import { recall, remember } from './memory'
 import { Notice, rpc } from './db'
 
 /** `instalar`: en el iPhone los avisos solo existen si la app está en la pantalla de inicio. `no`: este navegador no puede. */
 export type PushState = 'activo' | 'pedir' | 'bloqueado' | 'instalar' | 'no'
 
-// El iPad se presenta como Mac, pero una Mac no tiene pantalla táctil.
-export const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
-/** Abierta desde el ícono de la pantalla de inicio. */
-export const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const saved = (slug: string) => 'avisos:' + slug
 

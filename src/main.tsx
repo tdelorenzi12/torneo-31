@@ -5,6 +5,7 @@ import '@fontsource/nunito/latin-600.css'
 import '@fontsource/nunito/latin-800.css'
 import '@fontsource/nunito/latin-900.css'
 import './styles.css'
+import { installed, lastTournament } from './lib/install'
 import { Home } from './views/Home'
 import { TournamentPage } from './views/Tournament'
 
@@ -12,6 +13,8 @@ import { TournamentPage } from './views/Tournament'
 document.addEventListener('touchstart', () => {}, { passive: true })
 
 const slug = location.pathname.match(/^\/t\/([a-z0-9-]+)\/?$/)?.[1]
-createRoot(document.getElementById('root')!).render(
+const last = !slug && installed() ? lastTournament() : ''
+if (last) location.replace(last)
+else createRoot(document.getElementById('root')!).render(
   <StrictMode>{slug ? <TournamentPage slug={slug} /> : <Home />}</StrictMode>,
 )
