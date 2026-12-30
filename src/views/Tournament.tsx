@@ -1,22 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { run, supabase, useTournament } from '../lib/db'
-import { isPlayed, nextUp, outcome, sameRank, splitExpenses, standings } from '../lib/rules'
+import { isPlayed, nextFor, nextUp, outcome, sameRank, splitExpenses, standings } from '../lib/rules'
 import type { Game, Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
 import { NewGame, Organize, SECTIONS } from './Organize'
-import { Confirm, hasScore, indexOf, money, num, redraw, side, tint, type Props, type Save } from './shared'
+import { Confirm, hasScore, indexOf, money, nameOf, num, publicLink, redraw, side, tint, type Props, type Save } from './shared'
 
 const TABS = [['tabla', 'Tabla'], ['partidos', 'Partidos'], ['cuentas', 'Cuentas'], ['novedades', 'Novedades']] as const
 
 export function TournamentPage({ slug }: { slug: string }) {
   const { data: s, status, isOwner, changed } = useTournament(slug)
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'tabla')
-  const [msg, setMsg] = useState('')
+  const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null)
+  const setMsg = (text: string, undo?: () => Promise<unknown>) => setToast({ text, undo })
+  // Quién mira: queda guardado solo en este teléfono.
+  const [me, setMeState] = useState(() => { try { return localStorage.getItem('yo:' + slug) ?? '' } catch { return '' } })
+  const setMe = (id: string) => { setMeState(id); try { localStorage.setItem('yo:' + slug, id) } catch { /* navegación privada */ } }
   useEffect(() => { if (s) document.title = s.tournament.name }, [s])
-  useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) } }, [msg])
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 4000); return () => clearTimeout(t) } }, [toast])
 
-  const save: Save = async (action, done = 'Guardado') => {
-    try { await action(); await changed(); setMsg(done); return true }
+  const save: Save = async (action, done = 'Guardado', undo) => {
+    try { await action(); await changed(); setMsg(done, undo); return true }
     catch { setMsg('No se pudo guardar. Revisá la conexión y probá de nuevo.'); return false }
   }
   const go = (t: string) => { setTab(t); history.replaceState(null, '', '#' + t); scrollTo(0, 0) }
@@ -27,7 +31,7 @@ export function TournamentPage({ slug }: { slug: string }) {
         : status === 'offline' ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : 'Cargando el torneo…'}
     </p></div>
   )
-  const props = { s, edit: isOwner, save, go }
+  const props = { s, edit: isOwner, save, go, me: s.players.some(p => p.active && p.id === me) ? me : '', setMe }
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id))
   const total = on.length, left = on.filter(m => !isPlayed(m)).length
   // La barra es igual para todos; organizar va aparte, en su propio botón.
@@ -37,9 +41,11 @@ export function TournamentPage({ slug }: { slug: string }) {
     <div className="page" data-tab={current}>
       <header>
         {isOwner && <button className="organize" aria-pressed={organizing} onClick={() => go(organizing ? 'tabla' : 'organizar')}>{organizing ? 'Volver al torneo' : 'Organizar'}</button>}
-        <h1>{s.tournament.name}</h1>
-        {total > 0 && <p>Van {total - left} de {total} partidos</p>}
-        {status === 'offline' && <p>Sin conexión: puede estar desactualizado.</p>}
+        <div className="heading">
+          <h1>{s.tournament.name}</h1>
+          {total > 0 && <p>Van {total - left} de {total} partidos</p>}
+          {status === 'offline' && <p>Sin conexión: puede estar desactualizado.</p>}
+        </div>
       </header>
       <nav aria-label="Secciones">
         {TABS.map(([k, label]) => <button key={k} aria-current={k === current ? 'page' : undefined} onClick={() => go(k)}>{label}</button>)}
@@ -53,12 +59,41 @@ export function TournamentPage({ slug }: { slug: string }) {
           {organizing && <Organize {...props} section={current} />}
         </section>
       </main>
-      {msg && <div className="toast" role="status">{msg}</div>}
+      {toast && <div className="toast" role="status">{toast.text}{toast.undo && <button onClick={() => save(toast.undo!, 'Deshecho')}>Deshacer</button>}</div>}
     </div>
   )
 }
 
-function Table({ s, edit, save, go }: Props) {
+/** Lo primero que quiere saber un invitado: cuándo le toca. */
+function MyTurn({ s, me, setMe, go }: Props) {
+  const [choosing, setChoosing] = useState(false)
+  const players = s.players.filter(p => p.active)
+  if (!players.length || !s.matches.length || s.tournament.closed_at) return null
+  if (choosing) return (
+    <div className="turn choose">
+      <b>¿Quién sos?</b>
+      <div className="who">{players.map(p => <button key={p.id} aria-pressed={p.id === me} onClick={() => { setMe(p.id); setChoosing(false) }}><Face index={indexOf(s, p.id)} size={40} />{p.name}</button>)}</div>
+      <button className="link" onClick={() => setChoosing(false)}>Ahora no</button>
+    </div>
+  )
+  if (!me) return <button className="turn" onClick={() => setChoosing(true)}><b className="grow">¿Quién sos? Mirá cuándo te toca</b><span>Elegir</span></button>
+  const next = nextFor(s, me), m = next?.match
+  const mates = m && (m.side_a.includes(me) ? m.side_a : m.side_b).filter(id => id !== me)
+  const rivals = m && (m.side_a.includes(me) ? m.side_b : m.side_a)
+  return (
+    <div className="turn">
+      <Face index={indexOf(s, me)} size={44} />
+      <button className="grow what" onClick={() => go('partidos')}>
+        <small>{!next ? `${nameOf(s, me)}, por ahora` : next.now ? `${nameOf(s, me)}, podés jugar ya` : `${nameOf(s, me)}, después te toca`}</small>
+        <b>{m ? `${s.games.find(g => g.id === m.game_id)?.name}${mates!.length ? ` con ${side(s, mates!)}` : ''} contra ${side(s, rivals!)}` : 'No te quedan partidos'}</b>
+      </button>
+      <button className="link" onClick={() => setChoosing(true)}>Cambiar</button>
+    </div>
+  )
+}
+
+function Table(props: Props) {
+  const { s, edit, save, go, me } = props
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   // El porcentaje solo hace falta si se cerró con partidos sin jugar.
   const closed = !!t.closed_at && s.matches.some(m => !isPlayed(m) && s.games.some(g => g.enabled && g.id === m.game_id))
@@ -66,7 +101,7 @@ function Table({ s, edit, save, go }: Props) {
   const [challenge, setChallenge] = useState(t.tiebreak_challenge ?? '')
   const started = rows.some(r => r.played)
   const share = async () => {
-    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}. ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : num(r.points) + ' pts'}`), location.origin + location.pathname].join('\n')
+    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}. ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : num(r.points) + ' pts'}`), publicLink()].join('\n')
     if (navigator.share) navigator.share({ text }).catch(() => {})
     else await save(() => navigator.clipboard.writeText(text), 'Copiado')
   }
@@ -106,13 +141,14 @@ function Table({ s, edit, save, go }: Props) {
           </> : t.tiebreak_challenge && <p><b>Prueba:</b> {t.tiebreak_challenge}</p>}
         </div>
       )}
+      <MyTurn {...props} />
       {podium.length > 0 && (
         <ol className="podium" aria-label="Podio">
           {podium.map((r, i) => (
             <li key={r.player.id} className={`step step-${Math.min(r.pos, 3)} place-${i + 1}`}>
               <Face index={indexOf(s, r.player.id)} size={i ? 72 : 92} crown={r.pos === 1 && result.kind !== 'champion'} />
               <b>{r.player.name}</b>
-              <span className="block"><span className="pos">{r.pos}</span><span>{r.score}{!closed && ' pts'}</span></span>
+              <span className="block"><span className="pos">{r.pos}</span><span>{r.score}{!closed && ' pts'}</span><small>jugó {r.played} de {r.assigned}</small></span>
             </li>
           ))}
         </ol>
@@ -121,12 +157,13 @@ function Table({ s, edit, save, go }: Props) {
       {!rows.length && <div className="stack"><p>Todavía no hay jugadores.</p>{edit && <button className="primary" onClick={() => go('jugadores')}>Cargar jugadores</button>}</div>}
       <ol className="rank">
         {rest.map(r => (
-          <li key={r.player.id}>
+          <li key={r.player.id} className={r.player.id === me ? 'mine' : undefined}>
             <span className="pos">{started ? r.pos : ''}</span>
             <Face index={indexOf(s, r.player.id)} mood={mood(r)} />
             <span className="grow">
               <span className="row"><b className="grow">{r.player.name}</b><b>{r.score}{!closed && ' pts'}</b></span>
               <span className="bar"><span style={{ width: `${best ? (r.value / best) * 100 : 0}%` }} /></span>
+              {started && !closed && <small>Jugó {r.played} de {r.assigned}</small>}
               {closed && !r.eligible && <small>No llegó a la mitad de sus partidos</small>}
             </span>
           </li>
@@ -144,20 +181,22 @@ function Table({ s, edit, save, go }: Props) {
   )
 }
 
-function Matches({ s, edit, save, go }: Props) {
+function Matches({ s, edit, save, go, me }: Props) {
   const games = s.games.filter(g => g.enabled)
   const [pick, setPick] = useState('ahora')
   const game = games.find(g => g.id === pick)
   const canEdit = edit && !s.tournament.closed_at
-  const list = game ? s.matches.filter(m => m.game_id === game.id) : nextUp(s)
+  const mine = pick === 'mios' && !!me
+  const list = game ? s.matches.filter(m => m.game_id === game.id)
+    : mine ? s.matches.filter(m => [...m.side_a, ...m.side_b].includes(me) && games.some(g => g.id === m.game_id)) : nextUp(s)
   const draw = (g: Game) => save(() => redraw(s, [g], s.players), 'Sorteado')
   const enough = (g: Game) => s.players.filter(p => p.active).length >= g.team_size * 2
   const gameOf = (m: Match) => games.find(g => g.id === m.game_id)!
   const pending = list.filter(m => !isPlayed(m)), played = list.filter(isPlayed)
   // Uno grande y el resto en fila: se toca otro para agrandarlo.
   const [openId, setOpenId] = useState('')
-  const main = pending.find(m => m.id === openId) ?? pending[0]
-  const resting = !game && list.length ? s.players.filter(p => p.active && !list.some(m => [...m.side_a, ...m.side_b].includes(p.id))) : []
+  const main = pending.find(m => m.id === openId) ?? (mine ? nextFor(s, me)?.match : undefined) ?? pending[0]
+  const resting = !game && !mine && list.length ? s.players.filter(p => p.active && !list.some(m => [...m.side_a, ...m.side_b].includes(p.id))) : []
   const undrawn = games.filter(g => !s.matches.some(m => m.game_id === g.id))
   const allPlayed = s.matches.length > 0 && !list.length && !undrawn.length
   const active = s.players.filter(p => p.active).length
@@ -165,6 +204,7 @@ function Matches({ s, edit, save, go }: Props) {
     <>
       <div className="chips">
         <button aria-pressed={pick === 'ahora'} onClick={() => setPick('ahora')}>Para jugar ya</button>
+        {me && <button aria-pressed={mine} onClick={() => setPick('mios')}>Los míos</button>}
         {games.map(g => <button key={g.id} aria-pressed={g.id === pick} onClick={() => setPick(g.id)}>{g.name}</button>)}
         {canEdit && <button className="add" aria-pressed={pick === 'nuevo'} onClick={() => setPick('nuevo')}>+ Juego</button>}
       </div>
@@ -180,13 +220,14 @@ function Matches({ s, edit, save, go }: Props) {
       {game && !list.length && <div className="stack"><p>Todavía no se sorteó {game.name}.</p>
         {canEdit && (enough(game) ? <button className="primary" onClick={() => draw(game)}>Sortear {game.name}</button> : <p>Hacen falta al menos {game.team_size * 2} jugadores.</p>)}</div>}
       {pick !== 'nuevo' && main && <PlayCard key={main.id} m={main} s={s} game={gameOf(main)} canEdit={canEdit} save={save} />}
-      {pick !== 'nuevo' && pending.length > 1 && <h2>{game ? `Siguen (${pending.length - 1})` : 'También pueden jugar'}</h2>}
+      {pick !== 'nuevo' && pending.length > 1 && <h2>{game || mine ? `Siguen (${pending.length - 1})` : 'También pueden jugar'}</h2>}
       {pick !== 'nuevo' && pending.filter(m => m !== main).map(m => (
         <button key={m.id} className={`next ${tint(s, gameOf(m))}`} onClick={() => { setOpenId(m.id); scrollTo({ top: 0, behavior: 'smooth' }) }}>
           {!game && <span className="name">{gameOf(m).name}</span>}<span className="grow">{side(s, m.side_a)} vs. {side(s, m.side_b)}</span>
         </button>
       ))}
       {pick === 'ahora' && resting.length > 0 && <p>{resting.length === 1 ? 'Descansa' : 'Descansan'}: {resting.map(p => p.name).join(', ')}.</p>}
+      {mine && !list.length && <p>No tenés partidos sorteados.</p>}
       {played.length > 0 && <h2>Jugados</h2>}
       {played.map(m => <PlayedRow key={m.id} m={m} s={s} game={gameOf(m)} canEdit={canEdit} save={save} />)}
     </>
@@ -246,7 +287,9 @@ function PlayCard({ m, s, game, canEdit, save, onDone }: { m: Match; s: Snapshot
 const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save) => save(() => run(
   supabase.from('matches').update({ score_a, score_b, played_at: score_a === null ? null : new Date().toISOString() }).eq('id', m.id),
   ...(s.tournament.tiebreak_winner ? [supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id)] : []),
-), score_a === null ? 'Resultado borrado' : 'Resultado guardado')
+), score_a === null ? 'Resultado borrado' : 'Resultado guardado',
+  // Vuelve a como estaba antes de este cambio.
+  () => run(supabase.from('matches').update({ score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }).eq('id', m.id)))
 
 /** "Fede le ganó a Ana 3 a 1" */
 function sentence(s: Snapshot, m: Match) {
@@ -284,7 +327,7 @@ function NewsView({ s, edit, save }: Props) {
       {!items.length && <p>Sin novedades todavía.</p>}
       {items.map(n => (
         <div className="line row" key={n.id}>
-          <small className="mute">{new Date(n.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</small>
+          <small className="mute">{new Date(n.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</small>
           <span className="grow">{n.text}</span>
           {edit && n.own && <Confirm onConfirm={() => save(() => run(supabase.from('news').delete().eq('id', n.id)), 'Borrado')}>Borrar</Confirm>}
         </div>

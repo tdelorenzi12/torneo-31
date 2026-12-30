@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawPending, isPlayed, nextUp, outcome, splitExpenses, standings } from './rules'
+import { drawPending, isPlayed, nextFor, nextUp, outcome, splitExpenses, standings } from './rules'
 import type { Game, Match, Player } from './types'
 
 let seed = 7
@@ -144,6 +144,29 @@ describe('qué se juega ahora', () => {
     expect(next.length).toBeGreaterThan(1)
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(next.map(m => m.game_id)).size).toBe(next.length)
+  })
+})
+
+describe('lo próximo de cada uno', () => {
+  it('coincide con lo que se propone jugar ya, y si no, da un partido pendiente propio', () => {
+    const s = full(9), ready = nextUp(s)
+    for (const p of s.players) {
+      const mine = (m: Match) => [...m.side_a, ...m.side_b].includes(p.id)
+      const next = nextFor(s, p.id)!
+      expect(mine(next.match)).toBe(true)
+      expect(isPlayed(next.match)).toBe(false)
+      expect(next.now).toBe(ready.some(mine))
+    }
+  })
+  it('no da nada si ya jugó todo', () => {
+    const s = full(8)
+    s.matches.filter(m => [...m.side_a, ...m.side_b].includes('p0')).forEach(m => play(m))
+    expect(nextFor(s, 'p0')).toBeNull()
+  })
+  it('no cuenta los juegos quitados', () => {
+    const s = full(8)
+    s.games = s.games.map(g => ({ ...g, enabled: false }))
+    expect(nextFor(s, 'p0')).toBeNull()
   })
 })
 

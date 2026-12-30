@@ -3,8 +3,9 @@ import { replacePending, run } from '../lib/db'
 import { drawPending, isPlayed } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
-export type Save = (action: () => Promise<unknown>, done?: string) => Promise<boolean>
-export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void }
+/** `undo` agrega un botón Deshacer al aviso. */
+export type Save = (action: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => Promise<boolean>
+export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void; me: string; setMe: (id: string) => void }
 
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('es-AR')
 export const num = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
@@ -22,6 +23,8 @@ export function redraw(s: Snapshot, games: Game[], players: Player[]) {
   const next = games.flatMap(g => drawPending(g, players, s.matches.filter(m => m.game_id === g.id && isPlayed(m))) ?? [])
   return run(replacePending(s.tournament.id, games.map(g => g.id), next))
 }
+/** Link para compartir. Las otras direcciones de Vercel pueden pedir iniciar sesión, así que siempre se pasa la pública. */
+export const publicLink = () => (location.hostname.endsWith('.vercel.app') ? 'https://boni-day.vercel.app' : location.origin) + location.pathname
 export const isDrawn = (s: Snapshot, g: Game) => s.matches.some(m => m.game_id === g.id)
 
 /** Botón que pide un segundo toque para acciones que no se deshacen solas. */

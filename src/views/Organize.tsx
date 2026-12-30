@@ -3,7 +3,7 @@ import { run, supabase } from '../lib/db'
 import { isPlayed, outcome } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
-import { Confirm, indexOf, isDrawn, redraw, tint, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, publicLink, redraw, tint, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
 
@@ -121,7 +121,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
   )
 }
 
-function Games({ s, save }: Props) {
+function Games({ s, save, go }: Props) {
   const closed = !!s.tournament.closed_at
   const [adding, setAdding] = useState(false)
   const active = s.players.filter(p => p.active).length
@@ -135,6 +135,7 @@ function Games({ s, save }: Props) {
         : adding ? <><NewGame s={s} save={save} onDone={() => setAdding(false)} /><button className="link" onClick={() => setAdding(false)}>Cancelar</button></>
         : <button className="primary wide" onClick={() => setAdding(true)}>+ Agregar un juego</button>}
       {!closed && !adding && active >= 2 && undrawn.length > 0 && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
+      {!closed && !adding && !undrawn.length && s.matches.length > 0 && !s.matches.some(isPlayed) && <button className="wide" onClick={() => go('invitar')}>Todo sorteado: invitar a los demás</button>}
       {s.games.map(g => {
         const all = s.matches.filter(m => m.game_id === g.id), done = all.filter(isPlayed).length
         return (
@@ -155,7 +156,7 @@ function Games({ s, save }: Props) {
 }
 
 function Invite({ s, save }: Props) {
-  const link = location.origin + location.pathname
+  const link = publicLink()
   const share = () => navigator.share ? navigator.share({ title: s.tournament.name, url: link }).catch(() => {}) : save(() => navigator.clipboard.writeText(link), 'Link copiado')
   return (
     <div className="stack">
