@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
+import { askOf, asksFor, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
 import type { Answers } from './rules'
 import type { Game, Match, Player, Snapshot } from './types'
 
@@ -315,5 +315,32 @@ describe('tu día', () => {
     s.matches = s.matches.filter(m => m.game_id === 'fifa')
     s.matches.forEach(m => { [m.score_a, m.score_b] = [1, 0] })
     expect(ranking(s).map(r => r.pos)).toEqual([1, 1, 3, 3])
+  })
+})
+
+describe('confirmar resultados', () => {
+  const m = (f: Partial<Match>): Match => ({ id: 'x', game_id: 'ping', side_a: ['p0'], side_b: ['p1'], score_a: 1, score_b: 0, played_at: '2026-12-31T18:00:00Z', position: 0, loaded_by: 'p0', ...f })
+  const s = (...matches: Match[]) => ({ games: GAMES, players: people(4), matches })
+  it('confirma el otro lado, nunca quien lo cargó ni alguien de afuera', () => {
+    const x = m({ review: 'pending' })
+    expect(['p0', 'p1', 'p2', ''].map(id => askOf(x, id, false))).toEqual([null, 'confirm', null, null])
+    const four = m({ game_id: 'metegol', side_a: ['p0', 'p1'], side_b: ['p2', 'p3'], review: 'pending' })
+    expect(['p0', 'p1', 'p2', 'p3'].map(id => askOf(four, id, false))).toEqual([null, null, 'confirm', 'confirm'])
+    expect(askOf(m({ review: 'ok' }), 'p1', false)).toBe(null)
+  })
+  it('en una discusión define el tercero; sin nadie, quien organiza', () => {
+    const x = m({ review: 'disputed', alt_a: 0, alt_b: 1, referee: 'p2' })
+    expect(['p0', 'p1', 'p2'].map(id => askOf(x, id, false))).toEqual([null, null, 'decide'])
+    expect(askOf(x, '', true)).toBe(null)
+    expect(askOf({ ...x, referee: null }, '', true)).toBe('decide')
+    expect(askOf({ ...x, referee: null }, 'p2', false)).toBe(null)
+    expect(asksFor(s(m({ id: 'b', review: 'pending', loaded_by: 'p1', review_at: '2' }), m({ id: 'a', review: 'pending', loaded_by: 'p1', review_at: '1' })), 'p0', false).map(m => m.id)).toEqual(['a', 'b'])
+  })
+  it('sin confirmar suma; en discusión no suma ni deja todo por jugado', () => {
+    const points = (review: Match['review']) => standings(s(m({ review }))).find(r => r.player.id === 'p0')!.points
+    expect([points('pending'), points('ok'), points('ruled'), points(null), points('disputed')]).toEqual([6, 6, 6, 6, 0])
+    const one = { ...s(m({ review: 'disputed' })), games: [GAMES[1]] }
+    expect(outcome(one, false, null)).toMatchObject({ kind: 'open', pending: 1, allPlayed: false })
+    expect(nextUp(one)).toEqual([]) // ya se jugó: no se vuelve a proponer
   })
 })

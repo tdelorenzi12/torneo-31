@@ -3,6 +3,10 @@ import type { Choices, Expense, Game, Match, Player, Snapshot } from './types'
 
 export const GAME_POINTS = 6 // lo máximo que da cada juego a cada persona
 export const isPlayed = (m: Match) => m.score_a !== null && m.score_b !== null
+/** Los dos lados cargaron cosas distintas. Se jugó, pero no suma hasta que alguien lo defina. */
+export const inDispute = (m: Match) => isPlayed(m) && m.review === 'disputed'
+/** El resultado cuenta para la tabla. Uno sin confirmar cuenta: si el otro lado no contesta, vale. */
+export const settled = (m: Match) => isPlayed(m) && !inDispute(m)
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
 export type Row = {
@@ -40,7 +44,7 @@ export function standings(s: Core, closed = false): Row[] {
       const g = byGame.get(m.game_id) ?? { raw: 0, played: 0, assigned: 0 }
       byGame.set(m.game_id, g)
       g.assigned++
-      if (!isPlayed(m)) continue
+      if (!settled(m)) continue
       g.played++
       const diff = (m.score_a! - m.score_b!) * (onA ? 1 : -1)
       if (diff > 0) { won++; g.raw += 3 } else if (diff === 0) { drawn++; g.raw += 1 } else lost++
@@ -73,8 +77,8 @@ export const sameRank = (a: Row, b: Row, closed: boolean) =>
 export function outcome(s: Core, closed: boolean, tiebreakWinner: string | null): Outcome {
   const matches = counted(s)
   const undrawn = s.games.filter(g => g.enabled && !matches.some(m => m.game_id === g.id))
-  const pending = matches.filter(m => !isPlayed(m)).length
-  const any = matches.some(isPlayed)
+  const pending = matches.filter(m => !settled(m)).length
+  const any = matches.some(settled)
   const open: Outcome = { kind: 'open', undrawn, pending, allPlayed: any && !pending && !undrawn.length }
   // Los juegos se agregan durante el día: solo el organizador sabe cuándo terminó.
   if (!closed || undrawn.length || !any) return open
@@ -306,6 +310,20 @@ export function dayOf(s: Core, playerId: string): Match[] {
   const later = mine.filter(m => !isPlayed(m) && m.id !== next?.id).sort((a, b) => place(a) - place(b))
   return [...played, ...(next ? [next] : []), ...later]
 }
+
+/** De qué lado juega una persona, o nulo si no juega ese partido. */
+export const sideOf = (m: Match, id: string | null | undefined) => id && m.side_a.includes(id) ? 'a' : id && m.side_b.includes(id) ? 'b' : null
+
+/** Qué espera un partido de esta persona: que confirme lo que cargó el otro lado, que defina una discusión, o nada. */
+export function askOf(m: Match, me: string, owner: boolean): 'confirm' | 'decide' | null {
+  if (inDispute(m)) return (m.referee ? m.referee === me : owner) ? 'decide' : null
+  const mine = sideOf(m, me)
+  return isPlayed(m) && m.review === 'pending' && mine && mine !== sideOf(m, m.loaded_by) ? 'confirm' : null
+}
+
+/** Todo lo que se espera de esta persona, primero lo que más tiempo lleva. */
+export const asksFor = (s: Core, me: string, owner: boolean) =>
+  counted(s).filter(m => askOf(m, me, owner)).sort((a, b) => (a.review_at ?? '').localeCompare(b.review_at ?? ''))
 
 /** Cómo le fue a una persona en un partido jugado. */
 export function resultFor(m: Match, playerId: string): 'won' | 'lost' | 'drawn' {
