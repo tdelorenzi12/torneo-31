@@ -10,7 +10,7 @@ import { Money, NewExpense, Split } from './Money'
 import { Pager, Screen, Sheet, slide, useRoute } from './Nav'
 import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
-import { DrawStory, opensAlone, Profile, Welcome } from './Story'
+import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
 import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
@@ -21,8 +21,24 @@ const parentOf = (over: string) => over in SECTIONS ? 'organizar' : over.startsW
 const TITLES: Record<string, string> = { novedades: 'Novedades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
 
+/** El código de la invitación va después del # para que no quede en registros de servidores ni en vistas previas. */
+const inviteInUrl = () => location.hash.match(/^#i=([0-9a-f]{32})$/)?.[1] ?? ''
+
 export function TournamentPage({ slug }: { slug: string }) {
-  const { data: s, status, isOwner, email, photos, changed, ready } = useTournament(slug)
+  const [invite] = useState(inviteInUrl)
+  const { data: s, status, isOwner, email, photos, changed, ready } = useTournament(slug, invite)
+  // Queda en la dirección hasta sumarse, por si se recarga a mitad de camino. Después ya no sirve.
+  const inside = !!s && !s.invited
+  useEffect(() => { if (inside && inviteInUrl()) history.replaceState(history.state, '', '#hoy') }, [inside])
+  // Al salir de la cuenta no queda nada que ver: quien vuelva a entrar arranca en Hoy.
+  const out = status === 'missing' && ready
+  useEffect(() => { if (out && !inviteInUrl()) history.replaceState(null, '', '#hoy') }, [out])
+  // Abrir una invitación con el torneo ya abierto cambia solo el final de la dirección: hay que volver a empezar.
+  useEffect(() => {
+    const opened = () => { if (inviteInUrl()) location.reload() }
+    addEventListener('hashchange', opened)
+    return () => removeEventListener('hashchange', opened)
+  }, [])
   const [msg, setMsg] = useState('')
   const [undo, setUndo] = useState<Undo | null>(null)
   useEffect(() => { if (s) document.title = s.tournament.name }, [s])
@@ -60,44 +76,41 @@ export function TournamentPage({ slug }: { slug: string }) {
   const [waited, setWaited] = useState(false)
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t) }, [])
 
+  if (out) return <Locked email={email} invite={!!invite} />
   if (!s || (!ready && !waited)) return (
     <div className="splash">
       <Face index={0} size={120} crown />
-      <p role="status">{status === 'missing' ? 'No encontramos este torneo. Fijate que el link esté completo.'
-        : status === 'offline' ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : 'Cargando el torneo…'}</p>
+      <p role="status">{status === 'offline' ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : 'Cargando el torneo…'}</p>
     </div>
   )
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
-      <Shell s={s} edit={isOwner} email={email} ready={ready} save={save} undo={undo} offline={status === 'offline'} />
+      <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} />
       <NewYear s={s} open={greet} onClose={() => setGreet(false)} />
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
   )
 }
 
-function Shell({ s, edit, email, ready, save, undo, offline }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; ready: boolean; offline: boolean }) {
+function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; ready: boolean; invite: string; offline: boolean }) {
   const { tab, over, go, back } = useRoute(parentOf)
   const mine = s.me && s.players.some(p => p.active && p.id === s.me) ? s.me : ''
   const props: Props = { s, edit, save, undo, go, back, mine, email }
 
   // La entrada se abre sola una vez por visita; después, desde el botón de Hoy.
-  const [entry, setEntry] = useState<'auto' | 'open' | 'login' | 'again' | 'closed'>('auto')
+  const [entry, setEntry] = useState<'auto' | 'open' | 'again' | 'closed'>('auto')
   const alone = entry === 'auto' && ready && opensAlone(props)
   useEffect(() => { if (alone) setEntry('open') }, [alone])
   const close = useCallback(() => slide('back', () => setEntry('closed')), [])
   const join = () => slide('next', () => setEntry('open'))
-  const login = () => slide('next', () => setEntry('login'))
-  // Al salir de la cuenta no queda nada que ver en Mi cuenta.
-  useEffect(() => { if (over === 'perfil' && ready && !email) go('hoy') }, [over, ready, email, go])
 
   // Quien agregó la app al inicio lo hizo por los avisos: es lo primero que ve. Después la dirección puede haber quedado en esa pantalla.
   const slug = s.tournament.slug
   const [offer, setOffer] = useState(() => offersPush(slug))
   useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
-  if (offer) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
+  if (offer && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
 
-  if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} login={entry === 'login'} ready={ready} redo={entry === 'again'} done={close} />
+  if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (over === 'grupos') return <DrawStory {...props} />
 
@@ -111,10 +124,10 @@ function Shell({ s, edit, email, ready, save, undo, offline }: Pick<Props, 'edit
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
-            : email ? <button className="link" onClick={() => go('perfil')}>Mi cuenta</button> : <button className="link" onClick={login}>Entrar</button>}
+            : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}
         </header>
         <Pager tab={tab} onTab={go}>
-          <Today {...props} join={join} login={login} />
+          <Today {...props} join={join} />
           <Matches {...props} />
           <Table {...props} />
           <Money {...props} />

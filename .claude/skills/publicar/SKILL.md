@@ -32,7 +32,7 @@ Sin el `rm -rf app` falla por la caché. Primero sin `target`, que es una vista 
 
 ## Comprobar
 - Los nombres de `/assets/*` del sitio son iguales a los de `npm run build` en ese commit.
-- El link del torneo abre sin pedir login de Vercel.
+- El link del torneo abre sin pedir login de Vercel, y sin cuenta no muestra ningún dato.
 - No cargar datos de prueba en el torneo real.
 
 ## Volver atrás
