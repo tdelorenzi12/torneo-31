@@ -41,32 +41,30 @@ function when(date: string | null) {
 }
 
 const noPhoto = (s: Snapshot) => 'sinfoto:' + s.tournament.slug
-const watching = (s: Snapshot) => 'mirar:' + s.tournament.slug
 
 /** Qué le falta a quien mira para estar adentro. Vacío si no le falta nada. */
 export function missingStep({ s, mine, email }: Pick<Props, 's' | 'mine' | 'email'>): '' | 'entrar' | 'sumarse' | 'foto' | 'preguntas' {
+  if (s.invited) return email ? 'sumarse' : 'entrar'
   if (s.tournament.closed_at) return ''
-  if (!mine) return s.me ? '' : email ? 'sumarse' : 'entrar'
+  if (!mine) return s.me ? '' : 'sumarse'
   if (!s.players.find(p => p.id === mine)?.photo_at && !recall(noPhoto(s))) return 'foto'
   return surveyState(s) === 'open' && !s.answered.includes(mine) ? 'preguntas' : ''
 }
-/** Se abre sola salvo que ya haya elegido mirar. Al dueño nunca lo interrumpe para que se sume. */
-export const opensAlone = (p: Pick<Props, 's' | 'mine' | 'email' | 'edit'>) => {
-  const step = missingStep(p)
-  return !!step && (!!p.mine || (!p.edit && !recall(watching(p.s))))
-}
+/** Se abre sola a quien le falta algo. Al dueño nunca lo interrumpe para que se sume. */
+export const opensAlone = (p: Pick<Props, 's' | 'mine' | 'email' | 'edit'>) => !!missingStep(p) && (!!p.mine || !p.edit)
 
-/** La entrada: de la portada al torneo, una cosa por pantalla. `login` va directo a entrar; `redo` vuelve a mostrar las preguntas ya respondidas. */
-export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?: boolean; done: () => void }) {
-  const { s, email, mine, save, ready, login, redo, done } = props
+/** La entrada: de la portada al torneo, una cosa por pantalla. `redo` vuelve a mostrar las preguntas ya respondidas. */
+export function Welcome(props: Props & { ready: boolean; invite: string; redo?: boolean; done: () => void }) {
+  const { s, email, mine, save, ready, invite, redo, done } = props
   const t = s.tournament, missing = missingStep(props)
-  const free = activeOf(s).filter(p => !p.linked), room = activeOf(s).length < t.survey_size
-  const [account, setAccount] = useState<'' | 'up' | 'in'>(login ? 'in' : '')
-  const [who, setWho] = useState<Player | 'new' | null>(null)
-  const [guess, setGuess] = useState<string | null>() // quién parece ser por su mail; sin definir mientras se busca
+  // La invitación ya dice quién es. Solo quien organiza, que entra sin ella, elige de la lista.
+  const guest = s.players.find(p => p.id === s.invited)
+  const free = guest ? [] : activeOf(s).filter(p => !p.linked), room = activeOf(s).length < t.survey_size
+  const [account, setAccount] = useState<'' | 'up' | 'in'>('')
+  const [who, setWho] = useState<Player | 'new' | null>(guest ?? null)
   const [photo, setPhoto] = useState('')
   const [part, setPart] = useState<'foto' | 'apodo'>('foto')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(guest?.name ?? '')
   const [arrived, setArrived] = useState(false)
   const [busy, once] = useOnce()
 
@@ -78,24 +76,12 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
   const games = s.games.filter(g => g.enabled)
   const claiming = free.length > 0 && !mine
   const steps = 3 + Number(claiming)
-  const looking = !!email && ready && claiming
-  useEffect(() => {
-    if (!looking) return setGuess(undefined)
-    let current = true
-    const found = (id: string | null) => { if (current) setGuess(g => g === undefined ? id : g) }
-    // Es solo una ayuda: si falla o tarda, elige de la lista.
-    rpc('suggest_player', { p_slug: t.slug }).then(found, () => found(null))
-    const late = setTimeout(() => found(null), 3000)
-    return () => { current = false; clearTimeout(late) }
-  }, [looking, email, t.slug])
-  const watch = () => { remember(watching(s), '1'); done() }
-
   if (!email) return account ? (
-    <Page color="tint-0" step={[0, steps]} back={() => login ? done() : slide('back', () => setAccount(''))} title={account === 'up' ? 'Primero, tu cuenta' : 'Hola de nuevo'}>
+    <Page color="tint-0" step={[0, steps]} back={() => slide('back', () => setAccount(''))} title={account === 'up' ? 'Primero, tu cuenta' : 'Hola de nuevo'}>
       <p>{account === 'up' ? 'Con ella cargás tus resultados desde cualquier teléfono. Tu mail no lo ve nadie.' : 'Entrá con el mail que usaste para sumarte.'}</p>
-      <Login key={account} first={account === 'up'} />
+      <Login key={account} first={account === 'up'} invited />
     </Page>
-  ) : <Cover s={s} games={games.length} join={() => slide('next', () => setAccount('up'))} enter={() => slide('next', () => setAccount('in'))} watch={watch} />
+  ) : <Cover s={s} guest={guest} games={games.length} join={() => slide('next', () => setAccount('up'))} enter={() => slide('next', () => setAccount('in'))} />
 
   if (!ready) return <Page color="tint-0" title="Entrando…" />
 
@@ -111,29 +97,17 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
   }
   if (asking) return <Survey {...props} onDone={done} close={done} />
 
-  if (!mine && !claiming && !room) return (
-    <Page color="tint-0" title="Ya están todos" foot={<button className="primary" onClick={watch}>Mirar el torneo</button>}>
-      <p>Son {activeOf(s).length} y no queda lugar. Si tendrías que estar, avisale a quien organiza.</p>
+  if (!mine && !guest && !claiming && !room) return (
+    <Page color="tint-0" title="Ya están todos" foot={<button className="primary" onClick={done}>Ver el torneo</button>}>
+      <p>Son {activeOf(s).length} y no queda lugar. Para sumarte, cambiá en Cuestionario cuántos van a jugar.</p>
       <Seats s={s} />
       <SignOut email={email} />
     </Page>
   )
-  if (claiming && !who && guess === undefined) return <Page color="tint-0" title="Entrando…" />
-  const guessed = free.find(p => p.id === guess)
   const pick = (p: Player) => slide('next', () => { setWho(p); setName(p.name) })
-  if (claiming && !who && guessed) return (
-    <Page color="tint-0" step={[1, steps]} close={watch} title={`¿Sos ${guessed.name}?`} foot={<>
-      <button className="primary" onClick={() => pick(guessed)}>Sí, soy {guessed.name}</button>
-      <button className="link" onClick={() => slide('next', () => setGuess(null))}>No, soy otro</button>
-    </>}>
-      <p>Nos pareció por tu mail. Después podés cambiar el apodo.</p>
-      <div className="hello"><Face index={indexOf(s, guessed.id)} size={190} /></div>
-      <SignOut email={email} />
-    </Page>
-  )
   if (claiming && !who) return (
-    <Page color="tint-0" step={[1, steps]} close={watch} title="¿Quién sos?">
-      <p>Quien organiza ya anotó a estas personas.</p>
+    <Page color="tint-0" step={[1, steps]} close={done} title="¿Quién sos?">
+      <p>Ya anotaste a estas personas.</p>
       <div className="who">{free.map(p => <button key={p.id} onClick={() => pick(p)}><Face index={indexOf(s, p.id)} size={56} />{p.name}</button>)}</div>
       {room && <button className="link" onClick={() => slide('next', () => { setWho('new'); setName('') })}>No estoy en la lista</button>}
       <SignOut email={email} />
@@ -149,10 +123,11 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
       : slide('next', () => setPart('apodo'))
     const without = () => slide('next', () => { setPhoto(''); if (mine) { remember(noPhoto(s), '1'); setArrived(true) } else setPart('apodo') })
     return (
-      <Page color="tint-3" step={[at + 1, steps]} back={!mine && claiming ? () => slide('back', () => setWho(null)) : undefined} close={mine ? done : watch} title={photo ? '¡Quedaste bárbaro!' : 'Poné la cara'}
+      <Page color="tint-3" step={[at + 1, steps]} back={!mine && claiming ? () => slide('back', () => setWho(null)) : undefined} close={guest ? undefined : done} title={photo ? '¡Quedaste bárbaro!' : 'Poné la cara'}
         foot={<PhotoButtons photo={photo} setPhoto={setPhoto} busy={busy} use={use}>{!photo && <button className="link" onClick={without}>Prefiero este personaje</button>}</PhotoButtons>}>
-        <p>{photo ? 'Así te van a ver en la tabla y en cada partido.' : 'Va a ser tu ficha en todo el torneo. La ven todos los que tengan el link.'}</p>
+        <p>{photo ? 'Así te van a ver en la tabla y en cada partido.' : 'Va a ser tu ficha en todo el torneo. La ven solo los del torneo.'}</p>
         <div className="hello"><Face key={photo} index={index} size={220} photo={photo || undefined} /></div>
+        {!mine && <SignOut email={email} />}
       </Page>
     )
   }
@@ -161,7 +136,7 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
     if (!name.trim()) return
     once(async () => {
       const ok = await save(async () => {
-        await rpc('join_tournament', { p_slug: t.slug, p_player: who && who !== 'new' ? who.id : null, p_name: name.trim() })
+        await rpc('join_tournament', { p_slug: t.slug, p_player: who && who !== 'new' ? who.id : null, p_name: name.trim(), p_invite: invite || null })
         // Si la foto falla ya está adentro: la pantalla de la foto vuelve a aparecer.
         if (photo) await rpc('set_photo', { p_tournament: t.id, p_image: photo }); else remember(noPhoto(s), '1')
       }, '')
@@ -179,8 +154,8 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
   )
 }
 
-function Cover({ s, games, join, enter, watch }: { s: Snapshot; games: number; join: () => void; enter: () => void; watch: () => void }) {
-  const t = s.tournament, inside = activeOf(s)
+function Cover({ s, guest, games, join, enter }: { s: Snapshot; guest?: Player; games: number; join: () => void; enter: () => void }) {
+  const t = s.tournament, inside = activeOf(s).filter(p => p.linked)
   const day = when(t.event_date)
   // Si todavía no hay nadie, los personajes hacen de público.
   const crowd = inside.length ? inside.slice(0, 7).map(p => indexOf(s, p.id)) : [1, 0, 3, 5, 4]
@@ -193,15 +168,32 @@ function Cover({ s, games, join, enter, watch }: { s: Snapshot; games: number; j
       </div>
       <div className="crowd" aria-hidden="true">{crowd.map((i, n) => <Face key={n} index={i} size={n % 2 ? 128 : 104} crown={n === 1} />)}</div>
       <div className="story-foot">
-        {!inside.length ? null : <p>{inside.length === 1 ? 'Ya está' : 'Ya están'} {list(inside.map(p => p.name))}.</p>}
+        <p>{guest && <>Esta invitación es para <b>{guest.name}</b>. </>}{inside.length > 0 && `${inside.length === 1 ? 'Ya está' : 'Ya están'} ${list(inside.map(p => p.name))}.`}</p>
         <button className="primary" onClick={join}>Sumarme</button>
-        <div className="row"><button className="link grow" onClick={enter}>Ya tengo cuenta</button><button className="link grow" onClick={watch}>Solo mirar</button></div>
+        <button className="link" onClick={enter}>Ya tengo cuenta</button>
       </div>
     </div>
   )
 }
 
 export const Confetti = () => <div className="confetti" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
+
+/** Lo que ve quien no es del torneo. No dice si existe: solo deja entrar a quien ya tiene su cuenta. */
+export function Locked({ email, invite }: { email: string; invite: boolean }) {
+  if (email) return (
+    <Page color="tint-0" title="No estás en este torneo">
+      <p>{invite ? 'Esa invitación ya se usó o no sirve.' : 'Esta cuenta no está en la lista, o el link está incompleto.'} Si vas a jugar, pedile tu invitación a quien organiza.</p>
+      <div className="hello"><Face index={0} mood="sad" size={150} /></div>
+      <SignOut email={email} />
+    </Page>
+  )
+  return (
+    <Page color="tint-0" title="Es solo para invitados">
+      <p>{invite ? 'Esa invitación ya se usó o no sirve. Si ya te sumaste, entrá con tu cuenta; si no, pedile otra a quien organiza.' : 'Si ya te sumaste, entrá con tu cuenta. Si es tu primera vez, abrí la invitación que te mandaron.'}</p>
+      <Login />
+    </Page>
+  )
+}
 const SignOut = ({ email }: { email: string }) => <p className="small">{email} <button className="link" onClick={() => supabase.auth.signOut()}>Salir</button></p>
 
 /** Dos entradas de archivo: con `capture` el teléfono abre directo la cámara de adelante; sin eso, las fotos guardadas. */

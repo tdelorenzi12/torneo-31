@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/db'
 
-/** Entrar o crear la cuenta con mail y contraseña. `first` arranca en crear cuenta. */
-export function Login({ first = false }: { first?: boolean }) {
+/** Entrar con mail y contraseña. Solo quien trae una invitación puede crear la cuenta; `first` arranca en eso. */
+export function Login({ first = false, invited = false }: { first?: boolean; invited?: boolean }) {
   const [mode, setMode] = useState<'in' | 'up'>(first ? 'up' : 'in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,9 +39,9 @@ export function Login({ first = false }: { first?: boolean }) {
       <label>{mode === 'in' ? 'Contraseña' : 'Elegí una contraseña, de 8 letras o más'}<input type="password" required minLength={8} enterKeyHint="go" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
       {msg && <p className="error" role="status">{msg}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Un segundo…' : mode === 'in' ? 'Entrar' : 'Crear cuenta'}</button>
-      <button type="button" className="link" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg('') }}>
+      {invited && <button type="button" className="link" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg('') }}>
         {mode === 'in' ? 'Es mi primera vez: crear cuenta' : 'Ya tengo cuenta'}
-      </button>
+      </button>}
     </form>
   )
 }
