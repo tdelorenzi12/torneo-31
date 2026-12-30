@@ -144,6 +144,21 @@ test('quien ya tiene cuenta y abre con mala señal no queda afuera ni esperando 
   }).toPass({ intervals: [50], timeout: 20000 })
 })
 
+test('al abrir se aprecia a Boni aunque todo cargue enseguida', async ({ page }) => {
+  await fromIcon(page)
+  await page.clock.install({ time: new Date('2026-12-31T18:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-12-31T18:00:01Z'))
+  await fakeBase(page, { ...torneo, me: torneo.players[0].id })
+  const answered = page.waitForResponse(/get_tournament/)
+  await page.goto(link)
+  await answered
+  await page.waitForTimeout(300) // con el reloj de la app parado, esto es tiempo de verdad
+  await expect(page.getByText('Cargando el torneo…')).toBeVisible()
+  await page.clock.runFor(6000)
+  await expect(page.getByText('Cargando el torneo…')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: torneo.tournament.name })).toBeVisible()
+})
+
 test('la entrada pide el mail', async ({ page }) => {
   await fakeBase(page, null)
   await page.goto('/')
