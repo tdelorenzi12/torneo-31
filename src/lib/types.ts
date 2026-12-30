@@ -29,7 +29,17 @@ export type Match = {
   referee?: string | null
 }
 export type News = { id: string; body: string; created_at: string }
-export type Expense = { id: string; concept: string; amount: number }
+export type Expense = {
+  id: string; concept: string; /** En pesos enteros. */ amount: number
+  /** Cómo se divide: partes iguales, tantas partes cada uno o montos exactos. `payment` es un pago entre dos: pone `paid_by` y cobra el único de `shares`. */
+  kind: 'equal' | 'parts' | 'exact' | 'payment'
+  paid_by: string
+  /** Entre quiénes, con su parte: 1, cuántas partes o el monto. */
+  shares: Record<string, number>
+  /** Jugadores. Vacío: quien organiza, sin jugar. */
+  created_by: string | null; updated_by: string | null
+  created_at: string; updated_at: string
+}
 /** Por juego, a quién eligió: primera y segunda opción. */
 export type Choices = Record<string, string[]>
 export type Snapshot = {

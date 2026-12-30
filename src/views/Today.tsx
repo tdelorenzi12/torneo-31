@@ -1,21 +1,37 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Album } from '../lib/album'
 import { run, supabase } from '../lib/db'
-import { askOf, asksFor, dayOf, inDispute, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
+import { askOf, asksFor, balances, dayOf, inDispute, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { AlbumCard } from './Gallery'
 import { gameIcon, Icon, type IconName } from './Icon'
+import { championOf } from './Money'
 import { Eve } from './NewYear'
 import { notOpen } from './Waiting'
 import { missingStep, drawSeen, Seats } from './Story'
-import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
+import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
 type All = Props & { join: () => void; album: Album | null }
 
-/** Hoy: arriba, las últimas actividades. Después, lo único que hay que hacer ahora y el día entero como un tablero. */
+/** Inicio: arriba, las últimas actividades y Cuentas. Después, lo único que hay que hacer ahora y el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Latest {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Bills {...props} /><Board {...props} /></div>
+  return <div className="today"><Latest {...props} /><Bills {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Board {...props} /></div>
+}
+
+/** La entrada a Cuentas, con el saldo propio a la vista. */
+function Bills({ s, go }: Props) {
+  if (s.invited) return null
+  const mine = s.me ? balances(s, championOf(s), Number(s.tournament.discount))[s.me] ?? 0 : 0
+  const total = s.expenses.reduce((sum, x) => x.kind === 'payment' ? sum : sum + x.amount, 0)
+  return (
+    <button className="bills row" onClick={() => go('cuentas')}>
+      <span className="coin"><Icon name="cuentas" size={34} /></span>
+      <span className="grow"><span className="row"><b className="name">Cuentas</b><small>beta</small></span>
+        <span>{!s.expenses.length ? 'Cargá lo que compraste' : !s.me ? <>Gastaron <b>{money(total)}</b></> : mine ? <>{mine < 0 ? 'Debés' : 'Te deben'} <b>{money(Math.abs(mine))}</b></> : 'Estás a mano'}</span></span>
+      <Icon name="more" />
+    </button>
+  )
 }
 
 function Card({ color = '', title, children, faces, action, onClick, small }: { color?: string; title: string; children?: ReactNode; faces?: ReactNode; action?: string; onClick?: () => void; small?: string }) {
@@ -85,9 +101,6 @@ function Now(props: All) {
   if (live.length) return <Card color={tint(s, gameOf(s, live[0]))} small="Para jugar ya" title={gameOf(s, live[0]).name} faces={<div className="faces duo">{peopleOf(live[0]).map(id => <Face key={id} index={indexOf(s, id)} size={64} />)}</div>} action="Ver los partidos" onClick={() => go('partidos')} />
   return <Card color="tint-0" title={s.matches.length ? 'Se jugó todo' : 'Todavía no hay partidos'} faces={<Seats s={s} size={48} />} />
 }
-
-/** Las cuentas, en prueba: todos ven que existen, pero solo entra quien organiza. La base tampoco les manda los gastos a los demás. */
-const Bills = ({ edit, go }: Props) => <button className="bills row" disabled={!edit} onClick={() => go('cuentas')}><Icon name="cuentas" /><span className="grow">Cuentas</span><small>beta</small></button>
 
 /** Lo que tiene que hacer quien organiza, si hay algo. */
 function Host({ s, edit, mine, go, save }: Props) {

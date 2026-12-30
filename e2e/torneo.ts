@@ -19,7 +19,7 @@ export const torneo = {
     { id: id(33), game_id: id(12), side_a: [id(21), id(23)], side_b: [id(22), id(24)], score_a: null, score_b: null, played_at: null, position: 2 },
   ],
   news: [{ id: id(41), body: 'Arrancamos a las 15', created_at: '2026-12-31T14:00:00Z' }],
-  expenses: [{ id: id(51), concept: 'Comida', amount: 40000 }],
+  expenses: [{ id: id(51), concept: 'Comida', amount: 40000, kind: 'equal', paid_by: id(22), shares: { [id(21)]: 1, [id(22)]: 1, [id(23)]: 1, [id(24)]: 1 }, created_by: id(22), updated_by: id(22), created_at: '2026-12-31T16:00:00Z', updated_at: '2026-12-31T16:00:00Z' }],
   album: '2 a',
   me: null, drawn: true, answered: [], answers: {},
 }

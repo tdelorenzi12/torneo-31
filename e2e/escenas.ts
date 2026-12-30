@@ -29,10 +29,14 @@ const confirmar = m(4, [0], [5], [2, 1], { review: 'pending', review_at: T(15), 
 const discusion = m(4, [2], [5], [2, 1], { review: 'disputed', review_at: T(15), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[2], referee: p[0] })
 const miDiscusion = m(4, [0], [5], [2, 1], { review: 'disputed', review_at: T(12), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[0], referee: p[1] })
 
+const gasto = (n: number, concept: string, amount: number, paid: number, kind: string, shares: Record<number, number>, extra: object = {}) => ({ id: id(n), concept, amount, kind, paid_by: p[paid], shares: Object.fromEntries(Object.entries(shares).map(([i, w]) => [p[+i], w])), created_by: p[paid], updated_by: p[paid], created_at: T(16), updated_at: T(16), ...extra })
+const todos = Object.fromEntries(p.map((_, i) => [i, 1]))
 const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as object[], drawn: false, answered: [] as string[], answers: {},
   news: [{ id: id(41), body: 'Arrancamos a las 15 en lo de Hecke: traigan hielo, vasos y la paleta de ping pong', created_at: T(14) }],
-  expenses: [{ id: id(51), concept: 'Comida, bebidas y hielo para la noche', amount: 1234567 }, { id: id(52), concept: 'Carbón', amount: 40000 }] }
-const pocos = { ...base, album: '0 ', players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
+  expenses: [gasto(51, 'Comida, bebidas y hielo para la noche del treinta y uno, todo', 1234567, 5, 'equal', todos), gasto(52, 'Carbón', 40000, 0, 'equal', { 0: 1, 1: 1, 2: 1 }, { created_by: null, updated_by: p[1], updated_at: T(17) }),
+    gasto(53, 'Taxi', 9000, 2, 'parts', { 1: 2, 5: 1 }), gasto(54, 'Supermercado', 90000, 2, 'exact', { 0: 40000, 1: 50000 }), gasto(55, 'Pago', 25000, 1, 'payment', { 5: 25000 })] }
+const caja = [51, 52, 53, 54, 55].map(id)
+const pocos = { ...base, expenses: [base.expenses[1]], album: '0 ', players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
 const abierto = base
 const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
 const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, album: '14 x', matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
@@ -46,8 +50,15 @@ const invitado = { ...pocos, me: null, invited: p[5], players }
 const code = '#i=0123456789abcdef0123456789abcdef'
 
 export const escenas: Escena[] = [
-  ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'reparto', 'perfil', 'novedades']
+  ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'pago', 'reparto', 'perfil', 'novedades']
     .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
+  { nombre: 'cuentas: de un jugador', hash: '#cuentas', datos: sorteado },
+  { nombre: 'cuentas: sin gastos', hash: '#cuentas', datos: { ...sorteado, expenses: [] } },
+  { nombre: 'cuentas: por anotar un pago', hash: '#cuentas', datos: sorteado, tocar: ['Ya le pagué'] },
+  ...['en partes iguales', 'cambiado por otro', 'por partes', 'por montos', 'un pago'].map((x, i): Escena => ({ nombre: 'gasto: ' + x, hash: '#gasto/' + caja[i], datos: sorteado })),
+  { nombre: 'gasto: ya no está', hash: '#gasto/' + id(59), datos: sorteado },
+  ...['iguales', 'por partes', 'por montos'].map((x, i): Escena => ({ nombre: 'cambiar un gasto: ' + x, hash: `#gasto/${caja[i ? i + 1 : 0]}/cambiar`, datos: sorteado, quien: 'dueño' })),
+  { nombre: 'gasto nuevo: falta el nombre', hash: '#gasto', datos: sorteado, tocar: ['Agregar gasto'] },
   { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
   { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
   { nombre: 'organizador: alguien quedó sin partido', datos: faltaAlguien, quien: 'dueño' },

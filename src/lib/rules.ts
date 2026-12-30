@@ -400,14 +400,43 @@ export function parseAmount(text: string): number | null {
   return n > 0 ? n : null
 }
 
-export function splitExpenses(expenses: Expense[], payers: number, discount: number) {
-  const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
-  if (!total || payers < 2) return null
-  const share = total / payers
-  const champion = share * (1 - discount / 100)
-  return {
-    total, payers, share,
-    champion: Math.ceil(champion - 1e-9),
-    others: Math.ceil((total - champion) / (payers - 1) - 1e-9),
+/** Reparte pesos enteros según el peso de cada uno, sin que sobre ni falte uno. `turn` rota a quién le toca el peso suelto. */
+function deal(amount: number, weights: [string, number][], turn: number): Record<string, number> {
+  const all = weights.reduce((sum, [, w]) => sum + w, 0), n = weights.length
+  const parts = weights.map(([id, w], i) => { const exact = amount * w / all, base = Math.floor(exact + 1e-6); return { id, base, rest: exact - base, order: (i + turn) % n } })
+  const left = amount - parts.reduce((sum, x) => sum + x.base, 0)
+  const extra = new Set([...parts].sort((x, y) => Math.abs(y.rest - x.rest) > 1e-6 ? y.rest - x.rest : x.order - y.order).slice(0, left).map(x => x.id))
+  return Object.fromEntries(parts.map(x => [x.id, x.base + (extra.has(x.id) ? 1 : 0)]))
+}
+
+/** Cuánto le toca a cada uno de un gasto. Siempre suma justo el total.
+ * Cuando hay campeón, en lo que se divide en partes iguales paga `discount`% menos y esa diferencia la ponen los demás de ese gasto. */
+export function owed(x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>, champion = '', discount = 0): Record<string, number> {
+  const entries = Object.entries(x.shares).map(([id, w]): [string, number] => [id, Number(w)]).sort(([a], [b]) => (a < b ? -1 : 1)), n = entries.length
+  if (x.kind === 'exact' || x.kind === 'payment') return Object.fromEntries(entries)
+  const off = x.kind === 'equal' && n > 1 && champion in x.shares ? discount : 0
+  const turn = [...x.id].reduce((sum, c) => sum + c.charCodeAt(0), 0)
+  return deal(Number(x.amount), off ? entries.map(([id]) => [id, id === champion ? (100 - off) * (n - 1) : 100 * (n - 1) + off]) : entries, turn)
+}
+
+/** Lo que puso menos lo que le toca a cada uno: positivo le deben, negativo debe. La suma da siempre cero. */
+export function balances(s: Pick<Snapshot, 'expenses' | 'players'>, champion = '', discount = 0): Record<string, number> {
+  const net: Record<string, number> = Object.fromEntries(s.players.map(p => [p.id, 0]))
+  for (const x of s.expenses) {
+    net[x.paid_by] = (net[x.paid_by] ?? 0) + Number(x.amount)
+    for (const [id, part] of Object.entries(owed(x, champion, discount))) net[id] = (net[id] ?? 0) - part
   }
+  return net
+}
+
+export type Transfer = { from: string; to: string; amount: number }
+/** Quién le paga a quién para quedar a mano, con pocos pagos: a lo sumo uno menos que la cantidad de personas. */
+export function settleUp(net: Record<string, number>): Transfer[] {
+  const by = (sign: 1 | -1) => Object.entries(net).filter(([, n]) => n * sign > 0).map(([id, n]) => ({ id, left: n * sign })).sort((a, b) => b.left - a.left || (a.id < b.id ? -1 : 1))
+  const debts = by(-1), dues = by(1), out: Transfer[] = []
+  const pay = (d: { id: string; left: number }, c: { id: string; left: number }) => { const amount = Math.min(d.left, c.left); d.left -= amount; c.left -= amount; if (amount) out.push({ from: d.id, to: c.id, amount }) }
+  // Primero quienes se cancelan justo entre ellos: ahorra pagos.
+  for (const d of debts) { const c = dues.find(c => c.left === d.left); if (c) pay(d, c) }
+  for (const d of debts) for (const c of dues) pay(d, c)
+  return out
 }
