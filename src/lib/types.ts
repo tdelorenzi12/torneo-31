@@ -37,6 +37,8 @@ export type Snapshot = {
   me: string | null
   /** De quién es la invitación con la que se está mirando, si todavía no se sumó. */
   invited?: string | null
+  /** Cambia cuando se suma o se borra una foto de la galería. Vacío si no se puede ver. */
+  album?: string | null
   /** Quiénes respondieron. Las respuestas ajenas llegan recién cuando termina el cuestionario. */
   answered: string[]; answers: Record<string, Choices>
 }

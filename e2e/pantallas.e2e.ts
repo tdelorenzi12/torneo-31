@@ -1,15 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
-import { torneo } from './torneo'
+import { album, torneo } from './torneo'
 
 const link = `/t/${torneo.tournament.slug}`
 let errors: string[]
 
 /** Reemplaza a Supabase: `answer` es lo que devuelve get_tournament. Lo demás de afuera no sale. */
 async function fakeBase(page: Page, answer: unknown) {
-  await page.route(url => url.hostname !== 'localhost', route =>
-    route.request().url().includes('/rpc/get_tournament')
-      ? route.fulfill({ json: answer, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } })
-      : route.abort())
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const url = route.request().url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (url.includes('/rpc/get_tournament')) return route.fulfill({ json: answer, headers })
+    if (url.includes('/rpc/get_album')) return route.fulfill({ json: album, headers })
+    if (url.includes('/storage/v1/object/fotos/')) return route.fulfill({ path: 'public/app-64.png', headers })
+    return route.abort()
+  })
   await page.routeWebSocket(/base\.invalid/, () => {})
 }
 
@@ -187,4 +190,42 @@ test('si el rival cargó un resultado, la pregunta se abre sola; si no coinciden
   await expect(sheet.getByRole('button', { name: 'Tocá lo que pasó' })).toBeDisabled()
   await sheet.getByRole('button', { name: 'Beto le ganó a Ana 3 a 1' }).click()
   await expect(sheet.getByRole('button', { name: 'Fue así', exact: true })).toBeEnabled()
+})
+
+test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momento', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
+  await page.goto(link)
+  await page.getByRole('navigation').getByRole('button', { name: 'Sumar una foto' }).click()
+  const add = page.getByRole('dialog', { name: 'Sumar una foto' })
+  await expect(add.getByRole('button', { name: 'La noche' })).toHaveAttribute('aria-pressed', 'true')
+  await add.getByRole('button', { name: 'FIFA' }).click()
+  await expect(add.getByRole('button', { name: 'FIFA' })).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(add).toHaveCount(0)
+
+  await page.getByRole('button', { name: /El álbum/ }).click()
+  await page.getByRole('region', { name: 'FIFA' }).getByRole('button', { name: /Foto de Ana, FIFA/ }).click()
+  const viewer = page.getByRole('dialog', { name: 'Foto' })
+  await expect(viewer.getByRole('img', { name: /Foto de Ana/ })).toBeInViewport()
+  await expect(viewer.getByRole('button', { name: 'Borrar' })).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer.getByRole('img', { name: /Foto de Beto/ })).toBeInViewport()
+  await expect(viewer.getByRole('button', { name: 'Borrar' })).toHaveCount(0) // es de otro
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'La noche' }).locator('.thumb img')).toHaveCount(1)
+  await page.goBack()
+  await expect(page.locator('.album')).toHaveCount(0)
+
+  // Sobre un partido: al cerrar la foto, la hoja sigue abierta.
+  await page.goto(link + '?otro#partido/' + torneo.matches[0].id)
+  const sheet = page.getByRole('dialog', { name: 'Partido' })
+  await expect(sheet.getByText('Sacar foto')).toBeVisible()
+  await sheet.getByRole('button', { name: /Foto de Ana/ }).click()
+  await expect(viewer.getByText('1 de 1')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(sheet).toBeVisible()
 })

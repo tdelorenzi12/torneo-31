@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { forgetPhotos } from './album'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import type { NewMatch } from './rules'
 import type { Snapshot } from './types'
@@ -104,7 +105,8 @@ export function useTournament(slug: string, invite: string) {
   }, [slug, refresh])
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') forgetPhotos()
       const id = session?.user.id ?? '', changedUser = user.current !== id
       user.current = id
       setWho(id)

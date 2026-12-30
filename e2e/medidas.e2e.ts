@@ -13,6 +13,7 @@ for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async
   await page.route(url => url.hostname !== 'localhost', route => {
     if (cortado) return route.abort()
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+    if (route.request().url().includes('/storage/v1/object/fotos/') && route.request().method() === 'GET') return route.fulfill({ path: 'public/app-512.png', headers: cors })
     return route.fulfill(route.request().method() === 'OPTIONS' ? { status: 204, headers: cors } : { json: respuesta(e, route.request().url()), headers: cors })
   })
   await page.routeWebSocket(/base\.invalid/, () => {})

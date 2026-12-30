@@ -35,7 +35,7 @@ const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as o
 const pocos = { ...base, players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
 const abierto = base
 const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
-const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
+const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, album: '14 x', matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
@@ -70,6 +70,13 @@ export const escenas: Escena[] = [
   { nombre: 'partido: parejas con puntaje', hash: '#partido/' + parejas.id, datos: sorteado, tocar: ['Anotar el puntaje'] },
   { nombre: 'partido: jugado', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño' },
   { nombre: 'partido: corregir', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño', tocar: ['Corregir'] },
+  { nombre: 'partido: con fotos', hash: '#partido/' + jugadoPar.id, datos: sorteado },
+  { nombre: 'cámara: de qué es la foto', hash: '#camara', datos: sorteado },
+  { nombre: 'álbum', hash: '#album', datos: sorteado },
+  { nombre: 'álbum: un juego', hash: '#album/' + games[5].id, datos: sorteado },
+  { nombre: 'álbum: vacío', hash: '#album/' + games[4].id, datos: sorteado },
+  { nombre: 'álbum: una foto', hash: `#album/foto/${id(204)}`, datos: sorteado },
+  { nombre: 'álbum: una foto propia', hash: `#album/foto/${id(200)}`, datos: sorteado, tocar: ['Borrar'] },
   { nombre: 'partido: confirmar', datos: con(confirmar) },
   { nombre: 'partido: me toca definir', datos: con(discusion) },
   { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
@@ -97,6 +104,9 @@ export const escenas: Escena[] = [
   { nombre: 'feliz año', datos: sorteado, hora: '2027-01-01T03:00:30Z' },
 ]
 
+// Catorce fotos: de la noche, del juego de nombre largo y de un partido.
+const fotos = Array.from({ length: 14 }, (_, i) => ({ id: id(200 + i), by: p[i % 7], game: i % 3 === 1 ? games[5].id : i % 3 ? jugadoPar.game_id : null, match: i % 3 === 2 ? jugadoPar.id : null, at: T(23 - i) }))
+
 export const slug = tournament.slug
 export const direccion = (e: Escena) => (e.ruta ?? `/t/${slug}`) + (e.hash ?? '')
 /** Lo que contesta la base simulada. */
@@ -107,6 +117,7 @@ export function respuesta(e: Escena, url: string): unknown {
   if (url.includes('/rest/v1/tournaments')) return e.quien === 'dueño' ? [{ id: tournament.id }] : []
   if (url.includes('/rest/v1/player_invites')) return p.map(x => ({ player_id: x, code: 'a'.repeat(32) }))
   if (url.includes('/rpc/get_photos')) return {}
+  if (url.includes('/rpc/get_album')) return { photos: fotos }
   return null
 }
 

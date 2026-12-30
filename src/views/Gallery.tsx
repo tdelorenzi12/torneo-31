@@ -1,0 +1,204 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
+import { fileOf, photoBlob, removeShot, sendAll, usePhoto, type About, type Album, type Shot } from '../lib/album'
+import type { Snapshot } from '../lib/types'
+import { Face } from './Face'
+import { gameIcon, Icon, type IconName } from './Icon'
+import { Boni } from './Story'
+import { Confirm, indexOf, nameOf, useOnce, type Props } from './shared'
+
+type All = Props & { album: Album | null }
+
+const gameName = (s: Snapshot, p: Shot) => s.games.find(g => g.id === p.game)?.name ?? ''
+const when = (p: Shot) => new Date(p.at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+/** "Foto de Ana, FIFA, 31 dic, 23:41" */
+const label = (s: Snapshot, p: Shot) => ['Foto' + (p.by ? ` de ${nameOf(s, p.by)}` : ''), gameName(s, p), when(p)].filter(Boolean).join(', ')
+
+/** Sacar una con la cámara o elegir varias de las guardadas. `done`: ya están todas. */
+function Shoot({ s, save, about, done }: Pick<Props, 's' | 'save'> & { about: About; done?: () => void }) {
+  const [busy, once] = useOnce()
+  const [now, setNow] = useState<[at: number, of: number]>([1, 1])
+  const read = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = [...e.target.files ?? []]
+    e.target.value = '' // así se puede volver a elegir la misma
+    if (!files.length) return
+    setNow([1, files.length])
+    once(async () => { if (await save(() => sendAll(s.tournament.id, about, files, n => setNow([n, files.length])), files.length > 1 ? `Se sumaron ${files.length} fotos` : '¡Foto sumada!')) done?.() })
+  }
+  if (busy) return <p className="shoot sending" role="status">{now[1] > 1 ? `Subiendo ${now[0]} de ${now[1]}…` : 'Subiendo la foto…'}</p>
+  return (
+    <div className="shoot">
+      <label className="pick sun"><Icon name="fotos" />Sacar foto<input type="file" accept="image/*" capture="environment" onChange={read} /></label>
+      <label className="pick">Elegir fotos<input type="file" accept="image/*" multiple onChange={read} /></label>
+    </div>
+  )
+}
+
+const NIGHT = 'noche'
+
+/** Lo que abre la cámara: de qué es la foto y cómo sumarla. `game`: el que se estaba mirando en el álbum. */
+export function AddPhoto({ s, save, back, game }: Props & { game: string }) {
+  const games = s.games.filter(g => g.enabled)
+  const [pick, setPick] = useState(games.some(g => g.id === game) ? game : NIGHT)
+  // Si se cerró la hoja mientras subía, no hay nada que cerrar.
+  const open = useRef(true)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  const option = (id: string, text: string, icon: IconName) => <button key={id} type="button" aria-pressed={pick === id} onClick={() => setPick(id)}><Icon name={icon} size={26} />{text}</button>
+  return (
+    <div className="add">
+      <h2>¿De qué es la foto?</h2>
+      <div className="about">{option(NIGHT, 'La noche', 'copas')}{games.map(g => option(g.id, g.name, gameIcon(g)))}</div>
+      <Shoot s={s} save={save} about={pick === NIGHT ? {} : { game: pick }} done={() => { if (open.current) back() }} />
+    </div>
+  )
+}
+
+/** Una miniatura: se baja recién cuando aparece en pantalla. */
+function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => void }) {
+  const box = useRef<HTMLButtonElement>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setSeen(true); io.disconnect() } })
+    io.observe(box.current!)
+    return () => io.disconnect()
+  }, [])
+  const { url } = usePhoto(fileOf(s.tournament.id, p.id, true), seen)
+  return <button ref={box} className="thumb" aria-label={label(s, p)} onClick={() => open('foto/' + p.id)}>{url && <img src={url} alt="" />}</button>
+}
+
+/** En Hoy: la tapa del álbum. */
+export function AlbumCard({ album, go }: Pick<All, 'album' | 'go'>) {
+  const n = album?.photos.length ?? 0
+  return (
+    <button className="album-card with-boni" onClick={() => go('album')}>
+      <Boni />
+      <h2>El álbum<br />del 31</h2>
+      <span>{n ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : 'Sumá la primera foto'}</span>
+      <span className="open">Abrir</span>
+    </button>
+  )
+}
+
+type Over = { /** Abre algo encima, y lo de abajo queda como estaba. */ above: (to: string) => void }
+
+/** La noche y cada juego, con sus fotos. */
+const momentsOf = (s: Snapshot, album: Album | null): { id: string; name: string; icon: IconName; photos: Shot[] }[] => [
+  { id: NIGHT, name: 'La noche', icon: 'copas', photos: (album?.photos ?? []).filter(p => !s.games.some(g => g.id === p.game)) },
+  ...s.games.map(g => ({ id: g.id, name: g.name, icon: gameIcon(g), photos: (album?.photos ?? []).filter(p => p.game === g.id) })),
+]
+
+/** El álbum por momentos: la noche y cada juego. Con `only`, todas las de uno. */
+export function AlbumScreen({ s, album, mine, go, back, only, above, covered }: All & Over & { only: string; covered: boolean }) {
+  const all = album?.photos ?? [], moments = momentsOf(s, album)
+  const one = moments.find(m => m.id === only)
+  return (
+    <div className="screen album" inert={covered}>
+      <div className="scroll">
+        <div className={`album-top ${one ? 'filtered' : 'with-boni'}`}>
+          {!one && <Boni />}
+          <button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button>
+          <h1>{one ? one.name : <>El álbum<br />del 31</>}</h1>
+        </div>
+        <div className="moments">
+          {!album ? <p role="status">Cargando las fotos…</p> : !(one?.photos ?? all).length ? <div className="card stack">
+            <h2>Todavía no hay fotos</h2>
+            <p>Los partidos, la cena, el brindis: todo lo que quieran recordar del 31. Las ven solo los del torneo.</p>
+          </div> : one ? <div className="grid">{one.photos.map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>
+            : moments.filter(m => m.photos.length).map(m => (
+              <section key={m.id} aria-label={m.name}>
+                <div className="row"><Icon name={m.icon} /><h2 className="grow">{m.name}</h2>{m.photos.length > 2 && <button className="link" aria-label={`Ver todas las de ${m.name}`} onClick={() => go('album/' + m.id)}>Ver todas</button>}</div>
+                <div className="strip">{m.photos.slice(0, 12).map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>
+              </section>
+            ))}
+        </div>
+      </div>
+      {mine && <button className="cam" aria-label="Sumar una foto" onClick={() => above('camara')}><Icon name="fotos" size={32} /></button>}
+    </div>
+  )
+}
+
+/** En la hoja de un partido: sus fotos y cómo sumar otra. */
+export function MatchPhotos({ s, album, mine, save, match, above }: All & Over & { match: string }) {
+  const photos = album?.photos.filter(p => p.match === match) ?? []
+  if (!s.matches.some(m => m.id === match) || (!mine && !photos.length)) return null
+  return (
+    <div className="under-play stack">
+      <h3>{photos.length ? 'Las fotos de este partido' : '¿Le sacamos una foto?'}</h3>
+      {mine && <Shoot s={s} save={save} about={{ match }} />}
+      {photos.length > 0 && <div className="grid">{photos.map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>}
+    </div>
+  )
+}
+
+function Slide({ s, p, on }: { s: Snapshot; p: Shot; on: boolean }) {
+  const small = usePhoto(fileOf(s.tournament.id, p.id, true), on), full = usePhoto(fileOf(s.tournament.id, p.id), on)
+  return (
+    <div className="slide">
+      {full.url ? <img src={full.url} alt={label(s, p)} /> : on && <>
+        {small.url && <img src={small.url} alt="" className="soft" />}
+        <p role="status">{full.failed ? 'No se pudo bajar. Probamos de nuevo solos.' : 'Cargando…'}</p>
+      </>}
+    </div>
+  )
+}
+
+/** Una foto en grande. Se pasa a las otras de donde se abrió (un juego, un partido o todas) deslizando. */
+export function Viewer({ s, album, id, edit, mine, save, back, match, only }: All & { id: string; match: string; only: string }) {
+  // La lista queda como estaba al abrir: si llega una nueva, no se corre la que se está mirando.
+  const [ids, setIds] = useState<string[] | null>(null)
+  useEffect(() => { if (album && !ids) setIds((match ? album.photos.filter(p => p.match === match) : momentsOf(s, album).find(m => m.id === only)?.photos ?? album.photos).map(p => p.id)) }, [album, ids, s, match, only])
+  const list = (ids ?? []).flatMap(x => album?.photos.find(p => p.id === x) ?? [])
+  const box = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(-1)
+  const [busy, once] = useOnce()
+  const first = list.findIndex(p => p.id === id), ready = list.length > 0 && at < 0
+  useLayoutEffect(() => {
+    if (!ready) return
+    const i = Math.max(0, first), el = box.current!
+    el.scrollLeft = i * el.clientWidth
+    setAt(i)
+  }, [ready, first])
+  const place = useRef(at); place.current = at
+  useEffect(() => {
+    const el = box.current!, ro = new ResizeObserver(() => { el.scrollLeft = Math.max(0, place.current) * el.clientWidth })
+    ro.observe(el); el.focus({ preventScroll: true })
+    const press = (e: KeyboardEvent) => {
+      // Antes que la hoja de abajo, que si no también se cerraría.
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); back() }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); el.scrollBy({ left: e.key === 'ArrowLeft' ? -el.clientWidth : el.clientWidth }) }
+    }
+    addEventListener('keydown', press, true)
+    return () => { ro.disconnect(); removeEventListener('keydown', press, true) }
+  }, [back])
+
+  const i = Math.min(Math.max(at, 0), list.length - 1), p = first < 0 && at < 0 ? undefined : list[i]
+  const keepIt = (p: Shot) => once(async () => {
+    const blob = await photoBlob(fileOf(s.tournament.id, p.id)).catch(() => null)
+    if (!blob) return
+    const file = new File([blob], `boni-day-${p.at.slice(0, 10)}-${p.id.slice(0, 4)}.jpg`, { type: 'image/jpeg' })
+    // En el celular, el menú de compartir es el que deja guardarla en las fotos.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  })
+  const erase = (p: Shot) => once(async () => { if (await save(() => removeShot(s.tournament.id, p.id), 'Foto borrada') && list.length === 1) back() })
+  return (
+    <div className="viewer" role="dialog" aria-modal="true" aria-label="Foto">
+      <div className="viewer-bar"><button className="round" aria-label="Cerrar" onClick={back}><Icon name="close" size={20} /></button>{p && <p>{i + 1} de {list.length}</p>}</div>
+      <div className="slides" ref={box} tabIndex={-1} onScroll={() => { const el = box.current!; if (at >= 0) setAt(Math.round(el.scrollLeft / el.clientWidth)) }}>
+        {list.map((x, n) => <Slide key={x.id} s={s} p={x} on={at >= 0 && n === i} />)}
+        {album && !p && at < 0 && <p className="slide">Esa foto ya no está.</p>}
+      </div>
+      {p && <div className="viewer-foot">
+        <div className="row">
+          {p.by && <Face index={indexOf(s, p.by)} size={44} />}
+          <p className="grow"><b>{p.by ? nameOf(s, p.by) : 'Alguien que ya no está'}</b><small className="under">{[gameName(s, p), when(p)].filter(Boolean).join(', ')}</small></p>
+        </div>
+        <div className="row">
+          <button className="grow" disabled={busy} onClick={() => keepIt(p)}>Guardar o compartir</button>
+          {(edit || (!!mine && p.by === mine)) && <Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm>}
+        </div>
+      </div>}
+    </div>
+  )
+}
