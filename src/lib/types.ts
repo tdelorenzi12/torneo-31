@@ -27,6 +27,8 @@ export type Snapshot = {
   matches: Match[]; news: News[]; expenses: Expense[]
   /** Jugador vinculado a la cuenta que mira. Es lo único que da permiso para cargar sus partidos. */
   me: string | null
+  /** De quién es la invitación con la que se está mirando, si todavía no se sumó. */
+  invited?: string | null
   /** Quiénes respondieron. Las respuestas ajenas llegan recién cuando termina el cuestionario. */
   answered: string[]; answers: Record<string, Choices>
 }
