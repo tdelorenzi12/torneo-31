@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { run, supabase } from '../lib/db'
-import { isPlayed, outcome } from '../lib/rules'
+import { isPlayed, needsRedraw, outcome } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
-import { Confirm, indexOf, isDrawn, publicLink, redraw, tint, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
 
@@ -39,19 +39,33 @@ export function Organize({ section, ...props }: Props & { section: string }) {
 function Players({ s, save, go }: Props) {
   const t = s.tournament, closed = !!t.closed_at
   const [name, setName] = useState('')
+  const [busy, once] = useOnce()
   const started = s.games.filter(g => isDrawn(s, g))
   const inMatch = (p: Player) => s.matches.some(m => [...m.side_a, ...m.side_b].includes(p.id))
-  const add = async (e: FormEvent) => {
+  const missing = needsRedraw(s)
+  const add = (e: FormEvent) => {
     e.preventDefault()
     // Se pueden cargar varios juntos, separados por comas.
-    const taken = new Set(s.players.map(p => p.name.toLowerCase()))
-    const names = name.split(/[,\n]/).map(n => n.trim().slice(0, 24)).filter(n => n && !taken.has(n.toLowerCase()) && taken.add(n.toLowerCase()))
-    if (!names.length) return void (name.trim() && save(async () => {}, 'Ese nombre ya está'))
-    if (await save(async () => {
-      const { data, error } = await supabase.from('players').insert(names.map(n => ({ tournament_id: t.id, name: n }))).select()
-      if (error) throw error
-      await redraw(s, started, [...s.players, ...(data as Player[])])
-    }, started.length ? 'Agregado: se sorteó de nuevo lo pendiente' : 'Agregado')) setName('')
+    const typed = name.split(/[,\n]/).map(n => n.trim().slice(0, 24)).filter(Boolean)
+    if (!typed.length) return
+    once(async () => {
+      if (await save(async () => {
+        // Se lee la lista actual: si un intento anterior guardó al jugador pero no llegó a sortear, acá se completa.
+        const { data: saved, error } = await supabase.from('players').select('id, name, active').eq('tournament_id', t.id)
+        if (error) throw error
+        let players = saved as Player[]
+        const taken = new Set(players.map(p => p.name.toLowerCase()))
+        const names = typed.filter(n => !taken.has(n.toLowerCase()) && taken.add(n.toLowerCase()))
+        if (names.length) {
+          const { data, error } = await supabase.from('players').insert(names.map(n => ({ tournament_id: t.id, name: n }))).select()
+          if (error) throw error
+          players = [...players, ...(data as Player[])]
+        }
+        const pending = names.length ? started : needsRedraw({ ...s, players })
+        if (!names.length && !pending.length) throw new Notice('Ese nombre ya está')
+        await redraw(s, pending, players)
+      }, started.length ? 'Agregado: se sorteó de nuevo lo pendiente' : 'Agregado')) setName('')
+    })
   }
   const setActive = (p: Player, on: boolean) => save(async () => {
     await run(supabase.from('players').update({ active: on }).eq('id', p.id))
@@ -62,10 +76,11 @@ function Players({ s, save, go }: Props) {
       {closed ? <p>El torneo está cerrado. Reabrilo para cambiar jugadores.</p> : (
         <form className="stack form" onSubmit={add}>
           <label>Nombres, separados por comas<input maxLength={400} value={name} onChange={e => setName(e.target.value)} placeholder="Fede, Ana, Dani" /></label>
-          <button className="primary">Agregar</button>
+          <button className="primary" disabled={busy}>Agregar</button>
         </form>
       )}
       {started.length > 0 && !closed && <p className="mute">Si alguien se suma o se va, lo jugado queda y se sortea de nuevo solo lo pendiente.</p>}
+      {missing.length > 0 && !closed && <div className="stack"><p>Los partidos no están al día con los jugadores en {missing.map(g => g.name).join(', ')}.</p><button className="primary" disabled={busy} onClick={() => once(() => save(() => redraw(s, missing, s.players), 'Sorteado'))}>Sortear lo pendiente</button></div>}
       {s.players.map(p => (
         <div className="line row" key={p.id}>
           <Face index={indexOf(s, p.id)} mood={p.active ? 'happy' : 'sad'} />
@@ -88,20 +103,21 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
   const [size, setSize] = useState<1 | 2>(1)
   const [rounds, setRounds] = useState(2)
   const [draws, setDraws] = useState(false)
+  const [busy, once] = useOnce()
   const active = s.players.filter(p => p.active).length, enough = active >= size * 2
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
-  const add = async (e: FormEvent) => {
+  const add = (e: FormEvent) => {
     e.preventDefault()
     const clean = name.trim()
     if (!clean) return
     if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
     let id = ''
-    if (await save(async () => {
+    once(async () => { if (await save(async () => {
       const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
       if (enough) await redraw(s, [data as Game], s.players)
-    }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); onDone?.(id) }
+    }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); onDone?.(id) } })
   }
   return (
     <form className="stack form" onSubmit={add}>
@@ -116,7 +132,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
         <button type="button" aria-pressed={rounds === 2} onClick={() => setRounds(2)}>Normal: 2 partidos</button>
       </div>
       <label className="check"><input type="checkbox" checked={draws} onChange={e => setDraws(e.target.checked)} />Puede terminar empatado</label>
-      <button className="primary">{enough ? 'Crear y sortear' : 'Crear juego'}</button>
+      <button className="primary" disabled={busy}>{enough ? 'Crear y sortear' : 'Crear juego'}</button>
     </form>
   )
 }

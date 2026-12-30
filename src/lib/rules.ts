@@ -175,16 +175,46 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
   return best
 }
 
-/** Un partido pendiente por juego, sin repetir personas y dando prioridad a quien jugó menos. */
+/** Juegos ya sorteados donde falta alguien activo o quedó pendiente alguien que se fue: hay que sortear de nuevo. */
+export function needsRedraw(s: Core): Game[] {
+  const active = s.players.filter(p => p.active).map(p => p.id)
+  return s.games.filter(g => {
+    const all = s.matches.filter(m => m.game_id === g.id)
+    if (!g.enabled || !all.length || active.length < g.team_size * 2) return false
+    const people = (ms: Match[]) => new Set(ms.flatMap(m => [...m.side_a, ...m.side_b]))
+    const drawn = people(all)
+    return active.some(id => !drawn.has(id)) || [...people(all.filter(m => !isPlayed(m)))].some(id => !active.includes(id))
+  })
+}
+
+/**
+ * Qué jugar ahora. Repasa los resultados en orden para que un partido sugerido siga sugerido hasta que se juegue:
+ * si no, cargar un resultado podía cambiar los partidos en curso. Sale todo de los datos, así todos ven lo mismo.
+ */
 export function nextUp(s: Core): Match[] {
+  const played = counted(s).filter(isPlayed)
+    .sort((a, b) => (a.played_at ?? '').localeCompare(b.played_at ?? '') || a.position - b.position)
+  const waiting = new Set(played.map(m => m.id))
+  const step = (keep: Match[]) => suggest({
+    ...s, matches: s.matches.map(m => (waiting.has(m.id) ? { ...m, score_a: null, score_b: null } : m)),
+  }, keep)
+  let now = step([])
+  for (const m of played) { waiting.delete(m.id); now = step(now) }
+  return now
+}
+
+/** Un partido pendiente por juego, sin repetir personas y dando prioridad a quien jugó menos. Los de `keep` se mantienen. */
+function suggest(s: Core, keep: Match[]): Match[] {
   const matches = counted(s), load = new Map<string, number>()
   for (const m of matches) if (isPlayed(m)) for (const id of [...m.side_a, ...m.side_b]) load.set(id, (load.get(id) ?? 0) + 1)
   const people = (m: Match) => [...m.side_a, ...m.side_b]
   const weight = (m: Match) => people(m).reduce((sum, id) => sum + (load.get(id) ?? 0), 0) / people(m).length
   const pending = matches.filter(m => !isPlayed(m)).sort((a, b) => weight(a) - weight(b) || a.position - b.position)
-  const busy = new Set<string>(), out: Match[] = []
+  const out = pending.filter(m => keep.some(k => k.id === m.id))
+  const busy = new Set(out.flatMap(people))
   // Primero los de parejas: son los más difíciles de armar.
   for (const g of s.games.filter(g => g.enabled).sort((a, b) => b.team_size - a.team_size)) {
+    if (out.some(m => m.game_id === g.id)) continue
     const m = pending.find(m => m.game_id === g.id && !people(m).some(id => busy.has(id)))
     if (!m) continue
     out.push(m)
@@ -200,6 +230,14 @@ export function nextFor(s: Core, playerId: string): { match: Match; now: boolean
   if (ready) return { match: ready, now: true }
   const later = counted(s).filter(m => !isPlayed(m) && mine(m)).sort((a, b) => a.position - b.position)[0]
   return later ? { match: later, now: false } : null
+}
+
+/** Lee un monto como se escribe acá: 15.000 son quince mil y la coma separa centavos. Null si no se entiende. */
+export function parseAmount(text: string): number | null {
+  const t = text.replace(/[$\s]/g, '')
+  const n = /^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.'))
+    : /^\d+([.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : 0
+  return n > 0 ? n : null
 }
 
 export function splitExpenses(expenses: Expense[], payers: number, discount: number) {

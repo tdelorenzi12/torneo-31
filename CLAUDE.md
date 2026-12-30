@@ -17,6 +17,7 @@ Textos de la interfaz en español rioplatense. El organizador carga todo; los in
 - Empate en la punta: el resto elige una prueba y el organizador carga quién ganó. Cambiar un resultado borra ese desempate.
 - Quien se va queda afuera. Lo jugado se conserva y se sortea de nuevo solo lo pendiente.
 - Solo FIFA admite empates (editable por juego).
+- "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora.
 
 ## Diseño
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
