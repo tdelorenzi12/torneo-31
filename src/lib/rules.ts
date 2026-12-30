@@ -256,39 +256,60 @@ export function needsRedraw(s: Core): Game[] {
 }
 
 /**
- * Qué jugar ahora. Repasa los resultados en orden para que un partido sugerido siga sugerido hasta que se juegue:
+ * Qué jugar ahora. Repasa en orden lo que pasó para que un partido sugerido siga sugerido hasta que se juegue:
  * si no, cargar un resultado podía cambiar los partidos en curso. Sale todo de los datos, así todos ven lo mismo.
+ * Sortear los equipos es empezar a jugar: ese partido pasa al frente, aunque no fuera el sugerido, y a esos cuatro no se los llama a otro.
  */
 export function nextUp(s: Core): Match[] {
-  const played = counted(s).filter(isPlayed)
-    .sort((a, b) => (a.played_at ?? '').localeCompare(b.played_at ?? '') || a.position - b.position)
-  const waiting = new Set(played.map(m => m.id))
+  const all = counted(s), done = new Set<string>(), begun = new Set<string>()
+  const steps = [
+    ...all.filter(m => m.side_a.length === 2 && m.teams_at).map(m => ({ m, at: m.teams_at!, start: true })),
+    ...all.filter(isPlayed).map(m => ({ m, at: m.played_at ?? '', start: false })),
+  ].sort((a, b) => a.at.localeCompare(b.at) || Number(b.start) - Number(a.start) || a.m.position - b.m.position)
   const step = (keep: Match[]) => suggest({
-    ...s, matches: s.matches.map(m => (waiting.has(m.id) ? { ...m, score_a: null, score_b: null } : m)),
+    ...s, matches: s.matches.map(m => ({ ...m, teams_at: begun.has(m.id) ? m.teams_at : null, ...(done.has(m.id) ? {} : { score_a: null, score_b: null }) })),
   }, keep)
   let now = step([])
-  for (const m of played) { waiting.delete(m.id); now = step(now) }
-  return now
+  for (const { m, start } of steps) {
+    if (start) { begun.add(m.id); if (!done.has(m.id)) now = [m, ...now.filter(x => !peopleIn(x).some(id => peopleIn(m).includes(id)))] }
+    else done.add(m.id)
+    now = step(now)
+  }
+  const ids = new Set(now.map(m => m.id))
+  return s.matches.filter(m => ids.has(m.id)).sort((a, b) => now.findIndex(m => m.id === a.id) - now.findIndex(m => m.id === b.id))
 }
 
-/** Un partido pendiente por juego, sin repetir personas y dando prioridad a quien jugó menos. Los de `keep` se mantienen. */
+const peopleIn = (m: Match) => [...m.side_a, ...m.side_b]
+
+/** Un partido pendiente por juego, sin repetir personas y con la mayor cantidad de gente jugando; después, prioridad a lo empezado y a quien jugó menos. Los de `keep` se mantienen. */
 function suggest(s: Core, keep: Match[]): Match[] {
   const matches = counted(s), load = new Map<string, number>()
-  for (const m of matches) if (isPlayed(m)) for (const id of [...m.side_a, ...m.side_b]) load.set(id, (load.get(id) ?? 0) + 1)
-  const people = (m: Match) => [...m.side_a, ...m.side_b]
-  const weight = (m: Match) => people(m).reduce((sum, id) => sum + (load.get(id) ?? 0), 0) / people(m).length
-  const pending = matches.filter(m => !isPlayed(m)).sort((a, b) => weight(a) - weight(b) || a.position - b.position)
-  const out = pending.filter(m => keep.some(k => k.id === m.id))
-  const busy = new Set(out.flatMap(people))
+  for (const m of matches) if (isPlayed(m)) for (const id of peopleIn(m)) load.set(id, (load.get(id) ?? 0) + 1)
+  const weight = (m: Match) => peopleIn(m).reduce((sum, id) => sum + (load.get(id) ?? 0), 0) / peopleIn(m).length
+  const pending = matches.filter(m => !isPlayed(m)).sort((a, b) => Number(!!b.teams_at) - Number(!!a.teams_at) || weight(a) - weight(b) || a.position - b.position)
+  const kept = pending.filter(m => keep.some(k => k.id === m.id))
   // Primero los de parejas: son los más difíciles de armar.
-  for (const g of s.games.filter(g => g.enabled).sort((a, b) => b.team_size - a.team_size)) {
-    if (out.some(m => m.game_id === g.id)) continue
-    const m = pending.find(m => m.game_id === g.id && !people(m).some(id => busy.has(id)))
-    if (!m) continue
-    out.push(m)
-    people(m).forEach(id => busy.add(id))
+  const games = s.games.filter(g => g.enabled).sort((a, b) => b.team_size - a.team_size)
+  const fill = (out: Match[]) => {
+    const busy = new Set(out.flatMap(peopleIn))
+    for (const g of games) {
+      if (out.some(m => m.game_id === g.id)) continue
+      const m = pending.find(m => m.game_id === g.id && !peopleIn(m).some(id => busy.has(id)))
+      if (!m) continue
+      out.push(m)
+      peopleIn(m).forEach(id => busy.add(id))
+    }
+    return { out, busy: busy.size }
   }
-  return out
+  // Se prueba empezar por cada partido posible y queda lo que deja a menos gente mirando.
+  let best = fill([...kept])
+  const taken = new Set(kept.flatMap(peopleIn)), on = new Set(kept.map(m => m.game_id))
+  for (const m of pending) {
+    if (on.has(m.game_id) || peopleIn(m).some(id => taken.has(id))) continue
+    const other = fill([...kept, m])
+    if (other.busy > best.busy) best = other
+  }
+  return best.out
 }
 
 /** Lo próximo de una persona: `now` si está entre los que se proponen jugar ya. */
