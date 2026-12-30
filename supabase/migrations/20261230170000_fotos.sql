@@ -78,10 +78,10 @@ begin
      and not exists (select 1 from storage.objects o where o.bucket_id = 'fotos' and o.name = any (public.photo_files(f)));
   select * into l from public.photo_limits();
   if (select count(*) from public.photos) >= l.total then
-    raise exception 'La galería está llena: ya son % fotos. Para sumar otra hay que borrar alguna.', l.total;
+    raise exception 'La galería está llena. Para sumar otra foto hay que borrar alguna.';
   end if;
   if (select count(*) from public.photos where player_id = v_me) >= l.own then
-    raise exception 'Ya subiste % fotos, el máximo por persona. Borrá alguna tuya para sumar otra.', l.own;
+    raise exception 'No entran más fotos tuyas. Borrá alguna para sumar otra.';
   end if;
   if p_match is not null then
     -- Si justo se sorteó de nuevo, la foto queda igual, como una de la noche.
@@ -136,7 +136,6 @@ create function public.get_album(p_slug text) returns jsonb
 language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object(
-    'total', (select l.total from public.photo_limits() l),
     'photos', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'by', f.player_id, 'game', f.game_id, 'match', f.match_id, 'at', f.created_at) order by f.created_at desc, f.id)
       from public.photos f where f.tournament_id = t.id and f.ready_at is not null), '[]'))
     from public.tournaments t where t.slug = p_slug and public.is_member(t.id);

@@ -89,7 +89,7 @@ begin
   -- El tope por persona cuenta también las reservas, y el que llega no afecta a los demás.
   perform pg_temp.entra(1);
   for i in 1..70 loop c := gen_random_uuid(); perform public.add_photo(c, t); end loop;
-  assert pg_temp.dice(format('select public.add_photo(%L, %L)', b, t)) like 'Ya subiste 70%', 'tope por persona';
+  assert pg_temp.dice(format('select public.add_photo(%L, %L)', b, t)) like 'No entran más%', 'tope por persona';
   perform public.add_photo(c, t); -- reintentar la última no molesta
   perform pg_temp.entra(2);
   perform public.add_photo(b, t);
@@ -97,7 +97,7 @@ begin
   reset role;
   insert into public.photos (id, tournament_id) select gen_random_uuid(), pg_temp.id(10) from generate_series(1, 429);
   perform pg_temp.entra(2);
-  assert pg_temp.dice(format('select public.add_photo(%L, %L)', gen_random_uuid(), t)) like 'La galería está llena: ya son 500%', 'tope de todos';
+  assert pg_temp.dice(format('select public.add_photo(%L, %L)', gen_random_uuid(), t)) like 'La galería está llena%', 'tope de todos';
   -- Las que quedaron a medio subir hace rato, y sin archivos, liberan su lugar.
   reset role;
   update public.photos set created_at = now() - interval '2 hours';

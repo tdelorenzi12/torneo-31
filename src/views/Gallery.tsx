@@ -3,6 +3,7 @@ import { fileOf, photoBlob, removeShot, sendAll, usePhoto, type Album, type Shot
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { Icon } from './Icon'
+import { Boni } from './Story'
 import { Confirm, indexOf, nameOf, useOnce, type Props } from './shared'
 
 type All = Props & { album: Album | null }
@@ -57,6 +58,7 @@ export function Gallery({ s, album, mine, save, go }: All) {
   const chip = (id: string, text: string) => <button key={id} aria-pressed={filter === id} onClick={() => setOnly(id)}>{text}</button>
   return (
     <div className="gallery">
+      <div className="gallery-top"><Boni /><h2>El 31<br />en fotos</h2></div>
       <Shoot s={s} mine={mine} save={save} />
       {games.length > 0 && <div className="chips start">{chip('', 'Todas')}{all.some(p => !p.game) && chip('noche', 'La noche')}{games.map(g => chip(g.id, g.name))}</div>}
       {album && !all.length && <div className="card stack">
@@ -65,8 +67,18 @@ export function Gallery({ s, album, mine, save, go }: All) {
       </div>}
       {!album && <p className="light" role="status">Cargando las fotos…</p>}
       <Grid s={s} photos={photos} go={go} />
-      {all.length > 0 && <p className="light count">{all.length} de {album!.total} fotos</p>}
     </div>
+  )
+}
+
+/** En Hoy: las últimas tres. */
+export function NewPhotos({ s, album, go }: Pick<All, 's' | 'album' | 'go'>) {
+  if (!album?.photos.length) return null
+  return (
+    <section className="new-photos">
+      <div className="row"><h2 className="grow">Fotos nuevas</h2><button className="link" onClick={() => go('fotos')}>Ver todas</button></div>
+      <Grid s={s} photos={album.photos.slice(0, 3)} go={go} />
+    </section>
   )
 }
 
@@ -76,6 +88,7 @@ export function MatchPhotos({ s, album, mine, save, go, match }: All & { match: 
   if (!s.matches.some(m => m.id === match) || (!mine && !photos.length)) return null
   return (
     <div className="under-play stack">
+      <h3>{photos.length ? 'Las fotos de este partido' : '¿Le sacamos una foto?'}</h3>
       <Shoot s={s} mine={mine} save={save} match={match} />
       {photos.length > 0 && <Grid s={s} photos={photos} go={go} />}
     </div>

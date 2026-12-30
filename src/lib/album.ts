@@ -4,7 +4,7 @@ import { shrink } from './photo'
 
 /** Una foto de la galería. Sin juego, es de la noche. */
 export type Shot = { id: string; by: string | null; game: string | null; match: string | null; at: string }
-export type Album = { /** Cuántas entran en total. */ total: number; photos: Shot[] }
+export type Album = { photos: Shot[] }
 
 const bucket = () => supabase.storage.from('fotos')
 /** La foto entera y la miniatura. La base arma los mismos nombres en photo_files. */

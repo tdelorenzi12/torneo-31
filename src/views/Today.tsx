@@ -1,18 +1,20 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import type { Album } from '../lib/album'
 import { run, supabase } from '../lib/db'
 import { askOf, asksFor, dayOf, inDispute, isPlayed, nextFor, nextUp, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
+import { NewPhotos } from './Gallery'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { Eve } from './NewYear'
 import { missingStep, drawSeen, Seats } from './Story'
 import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
-type All = Props & { join: () => void }
+type All = Props & { join: () => void; album: Album | null }
 
 /** Hoy: arriba, lo único que hay que hacer ahora. Abajo, el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Now {...props} /><Eve {...props} /><Host {...props} /><Board {...props} /><Latest {...props} /></div>
+  return <div className="today"><Now {...props} /><Eve {...props} /><Host {...props} /><NewPhotos {...props} /><Board {...props} /><Latest {...props} /></div>
 }
 
 function Card({ color = '', title, children, faces, action, onClick, small }: { color?: string; title: string; children?: ReactNode; faces?: ReactNode; action?: string; onClick?: () => void; small?: string }) {

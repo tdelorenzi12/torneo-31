@@ -1,15 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
-import { torneo } from './torneo'
+import { album, torneo } from './torneo'
 
 const link = `/t/${torneo.tournament.slug}`
 let errors: string[]
 
 /** Reemplaza a Supabase: `answer` es lo que devuelve get_tournament. Lo demás de afuera no sale. */
 async function fakeBase(page: Page, answer: unknown) {
-  await page.route(url => url.hostname !== 'localhost', route =>
-    route.request().url().includes('/rpc/get_tournament')
-      ? route.fulfill({ json: answer, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } })
-      : route.abort())
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const url = route.request().url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (url.includes('/rpc/get_tournament')) return route.fulfill({ json: answer, headers })
+    if (url.includes('/rpc/get_album')) return route.fulfill({ json: album, headers })
+    if (url.includes('/storage/v1/object/fotos/')) return route.fulfill({ path: 'public/app-64.png', headers })
+    return route.abort()
+  })
   await page.routeWebSocket(/base\.invalid/, () => {})
 }
 
@@ -27,7 +30,7 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
-test('un jugador recorre las cuatro secciones y las novedades', async ({ page }) => {
+test('un jugador recorre las cinco secciones y las novedades', async ({ page }) => {
   await fromIcon(page)
   await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
   await fakeBase(page, { ...torneo, me: torneo.players[0].id })
@@ -37,7 +40,7 @@ test('un jugador recorre las cuatro secciones y las novedades', async ({ page })
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
+  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Fotos', 'La noche'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
     const section = page.getByRole('region', { name, exact: true })
@@ -187,4 +190,30 @@ test('si el rival cargó un resultado, la pregunta se abre sola; si no coinciden
   await expect(sheet.getByRole('button', { name: 'Tocá lo que pasó' })).toBeDisabled()
   await sheet.getByRole('button', { name: 'Beto le ganó a Ana 3 a 1' }).click()
   await expect(sheet.getByRole('button', { name: 'Fue así', exact: true })).toBeEnabled()
+})
+
+test('las fotos: se filtran, se abren en grande y se vuelve; borrar es de quien la subió', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
+  await page.goto(link + '#fotos')
+  const section = page.getByRole('region', { name: 'Fotos', exact: true })
+  await expect(section.locator('.thumb img')).toHaveCount(2)
+  await section.getByRole('button', { name: 'FIFA', exact: true }).click()
+  await expect(section.locator('.thumb')).toHaveCount(1)
+  await section.getByRole('button', { name: /Foto de Ana, FIFA/ }).click()
+  const viewer = page.getByRole('dialog', { name: 'Foto' })
+  await expect(viewer.getByRole('img', { name: /Foto de Ana/ })).toBeInViewport()
+  await expect(viewer.getByRole('button', { name: 'Borrar' })).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer.getByRole('img', { name: /Foto de Beto/ })).toBeInViewport()
+  await expect(viewer.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
+  await page.goBack()
+  await expect(viewer).toHaveCount(0)
+  await expect(section).toBeInViewport({ ratio: 0.9 })
+
+  await page.goto(link + '?otro#partido/' + torneo.matches[0].id)
+  const sheet = page.getByRole('dialog', { name: 'Partido' })
+  await expect(sheet.locator('.thumb img')).toHaveCount(1)
+  await expect(sheet.getByText('Sacar foto')).toBeVisible()
 })

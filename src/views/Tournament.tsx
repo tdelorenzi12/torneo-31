@@ -158,7 +158,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
             : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}
         </header>
         <Pager tab={tab} onTab={go}>
-          <Today {...props} join={join} />
+          <Today {...props} join={join} album={album} />
           <Matches {...props} />
           <Gallery {...props} album={album} />
           <Table {...props} />

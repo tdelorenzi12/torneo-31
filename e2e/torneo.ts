@@ -20,5 +20,12 @@ export const torneo = {
   ],
   news: [{ id: id(41), body: 'Arrancamos a las 15', created_at: '2026-12-31T14:00:00Z' }],
   expenses: [{ id: id(51), concept: 'Comida', amount: 40000 }],
+  album: '2 a',
   me: null, answered: [], answers: {},
 }
+
+// Lo que devuelve get_album(slug): una de un partido y una de la noche.
+export const album = { photos: [
+  { id: id(61), by: id(22), game: null, match: null, at: '2026-12-31T23:30:00Z' },
+  { id: id(62), by: id(21), game: id(11), match: id(31), at: '2026-12-31T15:05:00Z' },
+] }

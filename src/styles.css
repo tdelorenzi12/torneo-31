@@ -96,7 +96,11 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 .own { outline: 4px solid var(--sun); outline-offset: -4px; } .plain { display: flex; align-items: center; text-align: left; padding: 14px 18px; } .plain .name { font-size: 21px; }
 
 /* Fotos: la grilla, los botones para sumar y una foto en grande */
-.gallery { display: grid; gap: 16px; } .gallery .card { margin: 0; } .count { text-align: center; font-size: 15px; font-weight: 800; }
+.gallery { display: grid; gap: 16px; } .gallery .card { margin: 0; }
+/* Boni, apoyado abajo a la derecha. El violeta de la izquierda es para leer el título. */
+.gallery-top { position: relative; height: 200px; margin: 0 -16px; overflow: hidden; color: #fff; } .gallery-top .boni { z-index: 0; left: auto; right: -112px; bottom: auto; top: -204px; height: 555px; translate: none; } .gallery-top::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #3a1a9cb8, #3a1a9c00 62%); }
+.gallery-top h2 { position: absolute; z-index: 1; left: 16px; bottom: 6px; font-size: 48px; line-height: .92; text-shadow: 0 4px 0 #2b105566; }
+.new-photos { margin-bottom: 22px; } .new-photos .row { margin-bottom: 12px; color: #fff; } .tab .new-photos > .grid button { width: auto; } .new-photos .grid, .under-play .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .shoot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .shoot .pick { min-height: 56px; padding: 8px 10px; gap: 8px; text-align: center; line-height: 1.15; } .modal .shoot .pick:not(.sun) { background: var(--soft); } .shoot .sun { background: var(--sun); box-shadow: 0 4px 0 #b38c00; }
 .shoot.sending { display: grid; grid-template-columns: 1fr; place-items: center; min-height: 56px; border-radius: 16px; background: var(--deep); color: #fff; font-weight: 900; }
 .gallery .chips button { min-height: 44px; padding: 6px 14px; font-size: 15px; box-shadow: 0 3px 0 var(--deep); } .gallery .chips [aria-pressed='true'] { background: var(--ink); color: #fff; }
@@ -219,7 +223,7 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 @media (min-width: 1000px) {
   /* En la compu, lo que toca a la izquierda y el tablero a la derecha; los partidos, de a dos. */
   .shell > header, .tab:nth-child(-n+2) .inner { max-width: 1040px; }
-  .today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; grid-template-rows: auto auto auto 1fr; } .today > * { grid-column: 1; } .today > .board { grid-column: 2; grid-row: 1 / span 4; } .today > .board h2 { margin-top: 0; }
+  .today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; grid-template-rows: auto auto auto auto 1fr; } .today > * { grid-column: 1; } .today > .board { grid-column: 2; grid-row: 1 / span 5; } .today > .board h2 { margin-top: 0; }
   .tab:nth-child(2) section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; } .tab:nth-child(2) section > h2, .tab:nth-child(2) section > .wide { grid-column: 1 / -1; }
 }
 /* Teléfonos chicos o acostados */
