@@ -54,7 +54,7 @@ const code = '#i=0123456789abcdef0123456789abcdef'
 
 const idea = (n: number, name: string, by: number[], extra: object = {}) => ({ id: id(n), name, by: by.map(i => p[i]), declined: false, game: null, off: null, ...extra })
 const votos = {
-  games: Object.fromEntries(games.slice(0, 5).map((g, i) => [g.id, Object.fromEntries(p.slice(0, 6 - i).map((x, j) => [x, (i + j) % 3 ? 'gusta' : 'ok']))])),
+  games: Object.fromEntries(games.slice(0, 5).map((g, i) => [g.id, Object.fromEntries(p.slice(0, 6 - i).map((x, j) => [x, (i + j) % 3 ? 'gusta' : 'no']))])),
   ideas: [idea(71, 'Truco', [0, 1, 2, 5]), idea(72, 'Campeonato de penales con los ojos vendados', [2, 5]), idea(73, 'Pool', [3]), idea(74, 'Tejo', [4], { declined: true })],
 }
 

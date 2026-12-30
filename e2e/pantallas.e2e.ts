@@ -590,10 +590,10 @@ test('en la sala de espera se vota y se propone, quien organiza lo suma y a los 
   await page.goto(link)
   await page.getByRole('button', { name: 'Votar los juegos' }).click()
   const fifa = page.getByRole('group', { name: 'FIFA' }), metegol = page.getByRole('group', { name: 'Metegol' })
-  await fifa.getByRole('button', { name: 'Está ok' }).click()
+  await fifa.getByRole('button', { name: 'No me va' }).click()
   await fifa.getByRole('button', { name: 'Me gusta' }).click()
-  await metegol.getByRole('button', { name: 'Está ok' }).click()
-  await metegol.getByRole('button', { name: 'Está ok' }).click() // se arrepiente
+  await metegol.getByRole('button', { name: 'No me va' }).click()
+  await metegol.getByRole('button', { name: 'No me va' }).click() // se arrepiente
   await expect(fifa.getByRole('button', { name: 'Me gusta' })).toHaveAttribute('aria-pressed', 'true')
   await expect(metegol.getByRole('button', { pressed: true })).toHaveCount(0)
   await page.getByLabel('Proponé un juego').fill('Truco')

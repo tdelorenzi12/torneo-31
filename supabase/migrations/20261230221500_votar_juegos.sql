@@ -1,8 +1,8 @@
--- En la sala de espera cada uno marca qué juegos le gustan y cuáles están ok, y propone otros. Sumarlos lo decide quien organiza.
+-- En la sala de espera cada uno marca qué juegos le gustan y cuáles no le van, y propone otros. Sumarlos lo decide quien organiza.
 create table public.game_votes (
   game_id uuid not null references public.games (id) on delete cascade,
   player_id uuid not null references public.players (id) on delete cascade,
-  vote text not null check (vote in ('gusta', 'ok')),
+  vote text not null check (vote in ('gusta', 'no')),
   primary key (game_id, player_id)
 );
 create index on public.game_votes (player_id);

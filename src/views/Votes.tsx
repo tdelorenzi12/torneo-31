@@ -32,7 +32,7 @@ export const openIdeas = (b: Ballot) => b.ideas.filter(i => !i.game && !i.declin
 /** Ya marcó algún juego o pidió uno. */
 export const hasVoted = (b: Ballot, id: string) => Object.values(b.games).some(v => v[id]) || b.ideas.some(i => i.by.includes(id))
 
-const VOTES: [Vote, string][] = [['gusta', 'Me gusta'], ['ok', 'Está ok']]
+const VOTES: [Vote, string][] = [['gusta', 'Me gusta'], ['no', 'No me va']]
 
 /** Qué juegos quiere cada uno. Quien organiza ve además quién votó qué, y decide si suma las propuestas. */
 export function Votes({ s, edit, mine, save }: Props) {
@@ -80,13 +80,13 @@ export function Votes({ s, edit, mine, save }: Props) {
   return (
     <div className="stack votes" ref={box}>
       {edit && <p><b>{voted.length === all.length ? 'Ya votaron todos.' : `Votaron ${voted.length} de ${all.length}.`}</b>{voted.length > 0 && voted.length < all.length && ` ${all.length - voted.length === 1 ? 'Falta' : 'Faltan'} ${names(all.filter(p => !voted.includes(p)).map(p => p.name))}.`} Quién votó qué lo ves solo vos.</p>}
-      {can ? <p>¿Cuáles te gustan y cuáles están ok? Si alguno no te va, dejalo sin marcar.{!edit && ' Lo que votes acá lo ve solo quien organiza.'}</p>
+      {can ? <p>Marcá cuáles te gustan y cuáles no te van.{!edit && ' Lo que votes acá lo ve solo quien organiza.'}</p>
         : !notOpen(s) && <p>La votación terminó cuando empezó el torneo.</p>}
       {games.map(g => (
         <div key={g.id} className={`vote ${tint(s, g)}`} role="group" aria-label={g.name}>
           <span className="row"><Icon name={gameIcon(g)} size={30} /><b className="name grow">{g.name}</b></span>
-          {can && <div className="pair">{VOTES.map(([v, label]) => <button key={v} aria-pressed={ballot.games[g.id]?.[mine] === v} onClick={() => vote(g, v)}><Icon name={v === 'gusta' ? 'corazon' : 'listo'} size={20} />{label}</button>)}</div>}
-          {edit && (who(g, 'gusta').length + who(g, 'ok').length ? VOTES.map(([v, label]) => who(g, v).length > 0 && <p key={v}><b>{v === 'gusta' ? 'Les gusta' : label} ({who(g, v).length}):</b> {names(who(g, v).map(p => p.name))}</p>) : <p>Todavía no lo votó nadie.</p>)}
+          {can && <div className="pair">{VOTES.map(([v, label]) => <button key={v} aria-pressed={ballot.games[g.id]?.[mine] === v} onClick={() => vote(g, v)}><Icon name={v === 'gusta' ? 'corazon' : 'close'} size={20} />{label}</button>)}</div>}
+          {edit && (who(g, 'gusta').length + who(g, 'no').length ? VOTES.map(([v]) => who(g, v).length > 0 && <p key={v}><b>{v === 'gusta' ? 'Les gusta' : 'No les va'} ({who(g, v).length}):</b> {names(who(g, v).map(p => p.name))}</p>) : <p>Todavía no lo votó nadie.</p>)}
         </div>
       ))}
 

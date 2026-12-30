@@ -40,7 +40,7 @@ export type Expense = {
   created_by: string | null; updated_by: string | null
   created_at: string; updated_at: string
 }
-export type Vote = 'gusta' | 'ok'
+export type Vote = 'gusta' | 'no'
 /** Un juego que propusieron. `by`: quiénes lo pidieron. `game`: ya está en el torneo. `off`: es uno que quien organiza había sacado. */
 export type Idea = { id: string; name: string; by: string[]; declined: boolean; game: string | null; off: string | null }
 /** Lo que se vota en la sala de espera: por juego, qué marcó cada uno. A quien no organiza le llega solo lo suyo. */

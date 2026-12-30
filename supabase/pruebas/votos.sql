@@ -24,16 +24,16 @@ begin
 
   -- Cada uno ve su voto; el dueño, todos.
   perform pg_temp.entra(1);
-  perform public.vote_game(g, 'ok'); perform public.vote_game(g, 'gusta');
+  perform public.vote_game(g, 'no'); perform public.vote_game(g, 'gusta');
   perform pg_temp.entra(2);
-  perform public.vote_game(g, 'ok');
-  assert public.get_votes(s) -> 'games' = jsonb_build_object(g, jsonb_build_object(pg_temp.id(2), 'ok')), 'solo el propio';
+  perform public.vote_game(g, 'no');
+  assert public.get_votes(s) -> 'games' = jsonb_build_object(g, jsonb_build_object(pg_temp.id(2), 'no')), 'solo el propio';
   perform pg_temp.entra(0);
-  assert public.get_votes(s) -> 'games' = jsonb_build_object(g, jsonb_build_object(pg_temp.id(1), 'gusta', pg_temp.id(2), 'ok')), 'el dueño ve todos';
+  assert public.get_votes(s) -> 'games' = jsonb_build_object(g, jsonb_build_object(pg_temp.id(1), 'gusta', pg_temp.id(2), 'no')), 'el dueño ve todos';
   perform pg_temp.entra(2);
   perform public.vote_game(g, null);
   assert public.get_votes(s) -> 'games' = '{}', 'se puede sacar';
-  assert pg_temp.dice(format('select public.vote_game(%L, ''no'')', g)) <> 'anduvo' and pg_temp.dice(format('select public.vote_game(%L, ''ok'')', sacado)) <> 'anduvo', 'ni otro valor ni un juego que no está';
+  assert pg_temp.dice(format('select public.vote_game(%L, ''otro'')', g)) <> 'anduvo' and pg_temp.dice(format('select public.vote_game(%L, ''no'')', sacado)) <> 'anduvo', 'ni otro valor ni un juego que no está';
 
   -- Las repetidas se juntan, y quedan primero las más pedidas.
   perform public.propose_game(t, 'pool');
@@ -61,7 +61,7 @@ begin
   end loop;
   perform pg_temp.entra(3);
   assert public.get_votes(s) is null, 'de afuera no ve nada';
-  foreach q in array array[format('select public.vote_game(%L, ''ok'')', g), format('select public.propose_game(%L, ''Pool'')', t), format('select public.want_idea(%L, true)', i), format('select public.decide_idea(%L, true)', i)] loop
+  foreach q in array array[format('select public.vote_game(%L, ''no'')', g), format('select public.propose_game(%L, ''Pool'')', t), format('select public.want_idea(%L, true)', i), format('select public.decide_idea(%L, true)', i)] loop
     assert pg_temp.dice(q) <> 'anduvo', 'de afuera no puede: ' || q;
   end loop;
   perform pg_temp.entra(null);
@@ -88,7 +88,7 @@ begin
   perform pg_temp.entra(0);
   update public.tournaments set opened_at = now() where id = t;
   perform pg_temp.entra(1);
-  assert pg_temp.dice(format('select public.vote_game(%L, ''ok'')', g)) = 'La votación ya terminó.' and pg_temp.dice(format('select public.propose_game(%L, ''Tejo'')', t)) = 'La votación ya terminó.', 'cerrada';
+  assert pg_temp.dice(format('select public.vote_game(%L, ''no'')', g)) = 'La votación ya terminó.' and pg_temp.dice(format('select public.propose_game(%L, ''Tejo'')', t)) = 'La votación ya terminó.', 'cerrada';
   assert pg_temp.dice(format('select public.submit_survey(%L, ''{}'')', t)) = 'El cuestionario ya se cerró.', 'y el cuestionario';
   perform pg_temp.entra(0);
   assert public.get_votes(s) -> 'games' ? g::text, 'lo votado queda';
