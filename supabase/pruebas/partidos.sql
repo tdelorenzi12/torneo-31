@@ -1,5 +1,5 @@
 -- Cambiar los partidos por persona con el juego empezado. Gente inventada.
-create function pg_temp.id(n int) returns uuid language sql as $$ select ('00000000-0000-4000-a000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
+create function pg_temp.id(n int) returns uuid language sql as $$ select ('00000000-0000-4000-b000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 create function pg_temp.entra(n int) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', pg_temp.id(n)::text, true);
