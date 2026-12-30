@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askOf, asksFor, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
+import { announced, askOf, asksFor, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
 import type { Answers } from './rules'
 import type { Game, Match, Player, Snapshot } from './types'
 
@@ -410,6 +410,18 @@ describe('confirmar resultados', () => {
     expect(askOf({ ...x, referee: null }, '', true)).toBe('decide')
     expect(askOf({ ...x, referee: null }, 'p2', false)).toBe(null)
     expect(asksFor(s(m({ id: 'b', review: 'pending', loaded_by: 'p1', review_at: '2' }), m({ id: 'a', review: 'pending', loaded_by: 'p1', review_at: '1' })), 'p0', false).map(m => m.id)).toEqual(['a', 'b'])
+  })
+  it('se anuncia a todos recién cuando queda firme, una sola vez, y de nuevo si se corrige', () => {
+    const told = (before: Partial<Match>, now: Partial<Match>) => announced([m(before)], [m(now)]).length
+    const empty = { score_a: null, score_b: null, played_at: null }
+    expect(told(empty, { review: 'pending' })).toBe(0)
+    expect(told({ review: 'pending' }, { review: 'disputed' })).toBe(0)
+    expect(told({ review: 'pending' }, { review: 'ok' })).toBe(1)
+    expect(told({ review: 'disputed' }, { review: 'ruled' })).toBe(1)
+    expect(told(empty, { review: null })).toBe(1) // lo cargó quien organiza
+    expect(told({ review: 'ok' }, { review: 'ok' })).toBe(0)
+    expect(told({ review: 'ok' }, { review: null, score_a: 0, score_b: 1 })).toBe(1)
+    expect(told({ review: 'ok' }, empty)).toBe(0)
   })
   it('sin confirmar suma; en discusión no suma ni deja todo por jugado', () => {
     const points = (review: Match['review']) => standings(s(m({ review }))).find(r => r.player.id === 'p0')!.points

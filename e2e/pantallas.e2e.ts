@@ -30,7 +30,7 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
-test('un jugador recorre las cuatro secciones y las novedades', async ({ page }) => {
+test('un jugador recorre las cuatro secciones y las actividades', async ({ page }) => {
   await fromIcon(page)
   await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
   await fakeBase(page, { ...torneo, me: torneo.players[0].id })
@@ -60,9 +60,33 @@ test('un jugador recorre las cuatro secciones y las novedades', async ({ page })
   await expect(page.getByText('Los gastos')).toHaveCount(0)
 
   await page.goto(link + '#novedades')
-  // Hoy también muestra la última novedad, y durante la transición están las dos.
+  // Hoy también muestra la última actividad, y durante la transición están las dos.
   await expect(page.getByText('Arrancamos a las 15').last()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Novedades' }).last()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Actividades' }).last()).toBeVisible()
+})
+
+test('Actividades va primero y un resultado confirmado se anuncia una sola vez', async ({ page }) => {
+  await fromIcon(page)
+  await page.addInitScript(k => localStorage.setItem(k, '1'), 'sinfoto:' + torneo.tournament.slug)
+  const dato = { ...torneo, me: torneo.players[0].id, matches: structuredClone(torneo.matches) as object[] }
+  await fakeBase(page, dato)
+  await page.goto(link)
+  await page.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(page.locator('.today > *').first()).toContainText('Actividades')
+  const leer = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const cargado = { ...torneo.matches[1], score_a: 0, score_b: 1, played_at: '2026-12-31T16:00:00Z', review: 'pending', loaded_by: torneo.players[3].id, review_at: '2026-12-31T16:00:00Z' }
+  dato.matches[1] = cargado
+  await leer()
+  await expect(page.locator('.today > *').first()).toContainText('FIFA: Dani le ganó a Maximiliano Fernández (falta confirmar)')
+  await expect(page.locator('.result')).toHaveCount(0)
+  dato.matches[1] = { ...cargado, review: 'ok', review_at: '2026-12-31T16:01:00Z' }
+  await leer()
+  await expect(page.locator('.result')).toContainText('Dani le ganó a Maximiliano Fernández')
+  await expect(page.locator('.today > *').first()).not.toContainText('falta confirmar')
+  await expect(page.locator('.result')).toHaveCount(0, { timeout: 9000 })
+  await leer()
+  await page.waitForTimeout(500)
+  await expect(page.locator('.result')).toHaveCount(0)
 })
 
 test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => {
