@@ -146,6 +146,8 @@ export function respuesta(e: Escena, url: string): unknown {
   if (url.includes('/rpc/push_info')) return { key: null, phones: 7 }
   if (url.includes('/rest/v1/tournaments')) return e.quien === 'dueño' ? [{ id: tournament.id }] : []
   if (url.includes('/rest/v1/player_invites')) return p.map(x => ({ player_id: x, code: 'a'.repeat(32) }))
+  // Inventadas, del largo de las reales: las reales no van al repo.
+  if (url.includes('/rpc/get_lobby')) return ['Pensé que venían a jugar y no a comerse todo el asado']
   if (url.includes('/rpc/get_photos')) return {}
   if (url.includes('/rpc/get_album')) return { photos: fotos }
   return null

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { supabase } from '../lib/db'
 import { pushState } from '../lib/push'
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
@@ -9,14 +10,18 @@ import { activeOf, indexOf, type Props } from './shared'
 /** Todavía no empezó: quien no organiza ve la sala de espera. Lo mismo decide la base (`can_play`). */
 export const notOpen = (s: Snapshot) => s.tournament.opened_at === null
 
-const DOING = ['Inflando la pelota…', 'Buscando las paletas…', 'Sacándole brillo a la corona…', 'Enfriando las bebidas…', 'Barriendo la cancha…', 'Practicando la V para la foto…', 'Mezclando los nombres…', 'Despertando a los que faltan…']
 
-/** La sala de espera: Boni en la puerta, qué se está preparando y quiénes ya entraron. Cuando quien organiza da la orden, se abre sola. */
+/** La sala de espera: Boni en la puerta, las frases de quien organiza y quiénes ya entraron. Cuando quien organiza da la orden, se abre sola. */
 export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back'> & { join: () => void; /** Quien organiza mira cómo la ven los demás. */ preview?: boolean; offline?: boolean }) {
   const { s, go, join, back, preview, offline } = props
   const all = activeOf(s), here = all.filter(p => p.linked).length, day = when(s.tournament.event_date), step = preview ? '' : missingStep(props)
   const [turn, setTurn] = useState(0)
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) setTurn(n => n + 1) }, 3600); return () => clearInterval(t) }, [])
+  // Las frases las eligió quien organiza y viven en la base. Si el pedido falla, se repite en la vuelta siguiente.
+  const [lines, setLines] = useState<string[] | null>(null), slug = s.tournament.slug
+  useEffect(() => { if (!lines) supabase.rpc('get_lobby', { p_slug: slug }).then(({ data }) => { if (Array.isArray(data)) setLines(data) }) }, [slug, turn, lines])
+  // Arranca por la primera cuando llegan, no por la que tocaría.
+  useEffect(() => { if (lines) setTurn(0) }, [lines])
   return (
     <div className="story cover lobby">
       <div className="story-bar">
@@ -29,7 +34,7 @@ export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back
       </div>
       <div className="story-foot">
         <Boni />
-        <div className="doing" aria-hidden="true"><b key={turn} className="name">{DOING[turn % DOING.length]}</b><span className="load"><i key={turn} /></span></div>
+        <div className="doing" aria-hidden="true"><b key={turn} className="name">{lines?.length ? lines[turn % lines.length] : 'Preparando todo…'}</b><span className="load"><i key={turn} /></span></div>
         <div className="faces">{all.map((p, i) => p.linked ? <span key={p.id} className="bob" style={{ animationDelay: `${i * 0.18}s` }}><Face index={indexOf(s, p.id)} size={36} /></span> : <span key={p.id} className="seat" />)}</div>
         <p role="status">{offline ? 'Sin conexión: apenas vuelva, seguimos.' : `${here === all.length ? `Ya están los ${here}` : `Ya ${here === 1 ? 'entró' : 'entraron'} ${here} de ${all.length}`}. Cuando arranque el torneo, se abre solo.`}</p>
         {step === 'preguntas' || step === 'foto' ? <button className="primary" onClick={join}>{step === 'foto' ? 'Ponerme una foto' : 'Elegir con quién jugar'}</button>
