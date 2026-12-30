@@ -1,7 +1,10 @@
 -- Avisos al celular. La base sabe qué hay que mandar y a quién; la función `avisos` solo vacía esa cola.
 -- Un reloj (pg_cron) revisa cada minuto de la noche del 31 y la despierta. Las horas van en UTC: medianoche acá son las 03:00.
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
+-- En un Postgres común, como el de las pruebas, esas extensiones no existen y base.sql pone reemplazos.
+do $$ begin
+  if exists (select from pg_available_extensions where name = 'pg_cron') then create extension if not exists pg_cron; end if;
+  if exists (select from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net; end if;
+end $$;
 
 -- Un celular que aceptó recibir avisos. No hace falta tener cuenta: alcanza con el link del torneo.
 create table public.push_phones (
