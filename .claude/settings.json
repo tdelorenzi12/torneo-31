@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm ci)",
+      "Bash(npm test)",
+      "Bash(npm test *)",
+      "Bash(npm run build)",
+      "Bash(npm run dev)",
+      "Bash(npm run test:pantallas)",
+      "Bash(npm run test:pantallas *)",
+      "Bash(npm run test:migraciones)"
+    ],
+    "ask": [
+      "Bash(vercel *)",
+      "Bash(npx vercel *)",
+      "Bash(supabase *)",
+      "Bash(npx supabase *)"
+    ],
+    "deny": ["Read(./.env.local)", "Read(./.env)"]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/preparar.mjs\"", "timeout": 180 }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__(apply_migration|execute_sql|merge_branch|reset_branch|restore_project|pause_project|deploy_edge_function|create_deployment|request_promote|request_rollback|assign_alias|update_project|create_project_env|edit_project_env)",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/produccion.mjs\"", "timeout": 10 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/revisar.mjs\"", "timeout": 120 }]
+      }
+    ]
+  }
+}

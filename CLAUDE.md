@@ -7,7 +7,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `src/lib/db.ts`: Supabase. Todos leen con la función `get_tournament(slug)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams` y `record_result`.
 - `src/views/Tournament.tsx`: el torneo (`/t/:slug`) y qué se abre encima. `Nav.tsx`: direcciones, transiciones, secciones que se deslizan, pantallas y hojas.
 - `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
-- `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego sale del nombre.
+- `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego lo elige el organizador (`games.icon`) y, si no eligió, sale del nombre.
 - `src/views/Organize.tsx`: lo del organizador, una cosa por pantalla (jugadores, juegos, cuestionario, invitar, cierre). `Face.tsx`: los personajes.
 - `NewYear.tsx`: Año Nuevo (invitación en Hoy, activar avisos, cuenta regresiva y saludo). `src/lib/push.ts`: el permiso y la suscripción del celular. `public/sw.js`: muestra el aviso con la app cerrada; no guarda páginas.
 - `supabase/functions/avisos/`: manda los avisos pendientes. Se publica aparte, con `verify_jwt` en false.
@@ -46,3 +46,9 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
+
+## Cómo se trabaja
+- Una rama por cambio y un pull request a `main`. Mergear, migrar la base y publicar los decide el dueño.
+- Antes de cambiar la base, `/migrar`. Para publicar, `/publicar`. Qué correr según lo que cambió, `/probar`.
+- `npm run dev` sin `.env.local` usa la base real: no cargar datos de prueba ahí.
+- Una dependencia, un hook o una skill se suma cuando resuelve un problema que ya apareció.

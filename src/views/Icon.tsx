@@ -21,6 +21,18 @@ const PATHS = {
   metegol: <><path d="M2.500 9h19" /><circle cx="12" cy="4.500" r="2" /><path d="M9 9v6h6V9M10.500 15v5M13.500 15v5" /></>,
   pelota: <><circle cx="12" cy="12" r="9" /><path d="M12 7.500l4.300 3.100-1.600 5H9.300l-1.600-5zM12 3v4.500M20.500 9.300l-4.200 1.300M17.500 19l-2.800-3.400M6.500 19l2.800-3.400M3.500 9.300l4.200 1.300" /></>,
   dado: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8.500 8.500h.01M15.500 15.500h.01M12 12h.01M15.500 8.500h.01M8.500 15.500h.01" /></>,
+  dardos: <><path d="M15.500 5.600A9 9 0 1 0 18.400 8.500" /><path d="M11.500 9.200A4 4 0 1 0 14.800 12.500" /><path d="M11 13l7.500-7.500M18.500 5.500V2.500M18.500 5.500h3" /></>,
+  cartas: <><rect x="8.500" y="3" width="12" height="16" rx="2.500" /><path d="M5 7.500l-1.500.6c-.8.3-1.200 1.100-.9 1.900l3.600 10c.3.8 1.100 1.200 1.900.9l3.400-1.200" /><path d="M14.500 8.800l1.500 2.200-1.500 2.200-1.500-2.200z" fill="currentColor" /></>,
+  pool: <><circle cx="12" cy="12" r="9" fill="currentColor" /><circle cx="12" cy="12" r="4.500" fill="var(--c, #fff)" stroke="none" /><path d="M12 10.500h.01M12 13.500h.01" strokeWidth="2.200" /></>,
+  basquet: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M3 12h18M5.800 5.800c3.300 3.500 3.300 8.900 0 12.400M18.200 5.800c-3.300 3.500-3.300 8.900 0 12.400" strokeWidth="2" /></>,
+  bolos: <><path d="M7.500 3c1.500 0 2.300 1.100 2.300 2.500 0 1.700-.8 2.200-.8 3.700 0 2 2 3.300 2 6.300 0 2-.6 4-1.300 5.500H5.300C4.600 19.500 4 17.500 4 15.500c0-3 2-4.300 2-6.300 0-1.500-.8-2-.8-3.700C5.200 4.100 6 3 7.500 3z" /><circle cx="17" cy="16.500" r="4" fill="currentColor" /></>,
+  bochas: <><circle cx="7.500" cy="15" r="4.500" /><circle cx="17" cy="15.500" r="4" fill="currentColor" /><path d="M12.500 6h.01" strokeWidth="5" /></>,
+  ajedrez: <><circle cx="12" cy="6.500" r="3.500" /><path d="M8 11h8M10.500 11c0 3.500-1 5-3 6.500h9c-2-1.500-3-3-3-6.500M5.500 21h13" /></>,
+  vaso: <><path d="M5 8h14l-2 13H7zM4 8h16" /><path d="M6 13h12" /><path d="M12 3.500h.01" strokeWidth="4" /></>,
+  microfono: <><rect x="8.500" y="2.500" width="7" height="12" rx="3.500" fill="currentColor" /><path d="M5 11.500c0 4 3 6.500 7 6.500s7-2.500 7-6.500M12 18v3.500" /></>,
+  fuerza: <path d="M7 9v6M17 9v6M3.500 10.500v3M20.500 10.500v3M7 12h10" strokeWidth="3.200" />,
+  cronometro: <><circle cx="12" cy="14" r="7.500" /><path d="M12 14V10M9.500 2.500h5M19 6.500l-1 1" /></>,
+  copa: <><path d="M7 3.500h10V9c0 3-2 5-5 5s-5-2-5-5zM7 5H3.500c0 3 1 5 3.800 5M17 5h3.500c0 3-1 5-3.800 5M12 14v6M8 20.500h8" /></>,
 }
 export type IconName = keyof typeof PATHS
 
@@ -28,9 +40,20 @@ export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => 
   <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
 )
 
-/** Los juegos los inventan ellos: se adivina el dibujo por el nombre y, si no, va un dado. */
-export function gameIcon(g: Pick<Game, 'name'>): IconName {
+/** Los dibujos que se pueden elegir para un juego, con el nombre que lee el lector de pantalla. */
+export const GAME_ICONS = {
+  dardos: 'Dardos', control: 'Control de consola', paleta: 'Paleta', pelota: 'Pelota de fútbol', red: 'Red', metegol: 'Metegol',
+  cartas: 'Cartas', dado: 'Dado', pool: 'Bola de pool', basquet: 'Pelota de básquet', bolos: 'Bolos', bochas: 'Bochas',
+  ajedrez: 'Ajedrez', vaso: 'Vaso', microfono: 'Micrófono', fuerza: 'Pesa', cronometro: 'Cronómetro', copa: 'Copa',
+} satisfies Partial<Record<IconName, string>>
+export type GameIcon = keyof typeof GAME_ICONS
+
+/** El dibujo que eligió el organizador. Si no eligió, se adivina por el nombre y, si no, va un dado. */
+export function gameIcon(g: Pick<Game, 'name' | 'icon'>): GameIcon {
+  if (g.icon && Object.hasOwn(GAME_ICONS, g.icon)) return g.icon as GameIcon
   const n = g.name.toLowerCase()
-  return /fifa|play|consola|video|fc ?\d/.test(n) ? 'control' : /ping|tenis de mesa|p[aá]del/.test(n) ? 'paleta' : /tenis|v[oó]ley/.test(n) ? 'red'
+  return /dardo/.test(n) ? 'dardos' : /truco|cartas|naipes|p[oó]ker|chinch[oó]n|escoba|\buno\b/.test(n) ? 'cartas' : /\bpool\b|billar/.test(n) ? 'pool' : /b[aá]squet/.test(n) ? 'basquet'
+    : /bowling|\bbolos/.test(n) ? 'bolos' : /tejo|bocha/.test(n) ? 'bochas' : /ajedrez/.test(n) ? 'ajedrez' : /beer|birra/.test(n) ? 'vaso' : /karaoke/.test(n) ? 'microfono' : /pulseada/.test(n) ? 'fuerza'
+    : /fifa|play|consola|video|fc ?\d/.test(n) ? 'control' : /ping|tenis de mesa|p[aá]del/.test(n) ? 'paleta' : /tenis|v[oó]ley/.test(n) ? 'red'
     : /metegol|futbol[ií]n/.test(n) ? 'metegol' : /penal|f[uú]tbol|jueguito|pelota|arco/.test(n) ? 'pelota' : 'dado'
 }

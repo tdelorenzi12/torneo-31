@@ -10,7 +10,7 @@ import { Money, NewExpense, Split } from './Money'
 import { Pager, Screen, Sheet, slide, useRoute } from './Nav'
 import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
-import { DrawStory, missingStep, opensAlone, Profile, Welcome } from './Story'
+import { DrawStory, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
 import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
@@ -111,7 +111,7 @@ function Shell({ s, edit, email, ready, save, undo, offline }: Pick<Props, 'edit
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
-            : email ? <button className="link" onClick={() => missingStep(props) ? join() : go('perfil')}>Mi cuenta</button> : <button className="link" onClick={login}>Entrar</button>}
+            : email ? <button className="link" onClick={() => go('perfil')}>Mi cuenta</button> : <button className="link" onClick={login}>Entrar</button>}
         </header>
         <Pager tab={tab} onTab={go}>
           <Today {...props} join={join} login={login} />
@@ -121,7 +121,7 @@ function Shell({ s, edit, email, ready, save, undo, offline }: Pick<Props, 'edit
         </Pager>
       </div>
       {title && <Screen key={over} title={title} back={back}>
-        {over === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} />
+        {over === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
           : over === 'novedades' ? <News {...props} />
           : over === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
           : over === 'gasto' ? <NewExpense {...props} />

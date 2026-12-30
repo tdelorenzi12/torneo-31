@@ -43,6 +43,7 @@ label { display: grid; gap: 5px; font-size: 15px; font-weight: 800; }
 .error { background: #fff; color: var(--bad); font-weight: 800; border-radius: 12px; padding: 8px 12px; }
 details { margin: 0; } summary { cursor: pointer; min-height: 44px; font-weight: 900; display: flex; align-items: center; text-decoration: underline; } details p { margin-bottom: 10px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .start { justify-content: flex-start; }
+.icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 8px; } .icons button { padding: 0; min-height: 48px; display: grid; place-items: center; } .sheet .game .icons [aria-pressed='true'] { background: var(--ink); color: #fff; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pair button { padding: 8px 6px; line-height: 1.2; }
 .sheet [aria-pressed='true'] { background: var(--ink); color: #fff; box-shadow: 0 4px 0 #12062a; }
 
@@ -121,6 +122,8 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 .badge { display: grid; justify-items: center; gap: 10px; text-align: center; } .badge .name { font-size: 32px; overflow-wrap: anywhere; }
 .sheet .game:is(details) { background: var(--c); color: var(--t); border-radius: 20px; padding: 6px 18px; margin-bottom: 12px; display: block; font: inherit; } .game summary { text-decoration: none; min-height: 52px; gap: 10px; } .game summary .name { font-size: 22px; } .game[open] { padding-bottom: 18px !important; } .game button { box-shadow: 0 4px 0 var(--d); } .sheet .game button:not(.danger) { background: #fff; } .game .check input { accent-color: var(--ink); }
 .linkbox { background: var(--soft); border-radius: 16px; padding: 14px; overflow-wrap: anywhere; }
+
+.role { display: flex; align-items: center; gap: 14px; background: var(--soft); border-radius: 20px; padding: 12px 18px; line-height: 1.25; } .role.admin { background: var(--sun); } .role b, .role small { display: block; }
 
 /* Hoja que sube desde abajo */
 .veil { position: fixed; inset: 0; z-index: 4; background: rgb(24 8 54 / .55); display: flex; align-items: flex-end; justify-content: center; animation: veil .25s; } .veil.leaving { opacity: 0; transition: opacity .22s; }
