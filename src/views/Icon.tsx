@@ -2,7 +2,7 @@ import type { Game } from '../lib/types'
 
 // Un trazo grueso y redondeado para todos, del color del texto.
 const PATHS = {
-  hoy: <path d="M5 21V4M5 5h13l-3 4 3 4H5" />,
+  hoy: <path d="M4 11.500L12 4.500l8 7M6 10v9.500h12V10M10 19.500v-5h4v5" />,
   partidos: <><path d="M5 5l9 9M19 5l-9 9" /><path d="M4 16l4 4M20 16l-4 4M6 18l4-4M18 18l-4-4" /></>,
   fotos: <><path d="M3.500 8h4l1.800-3h5.400l1.800 3h4v11.500h-17z" /><circle cx="12" cy="13.300" r="3.300" /></>,
   galeria: <><rect x="3" y="4" width="18" height="16" rx="3.500" /><circle cx="8.500" cy="9.500" r="1.300" /><path d="M3.500 17l4.500-4 3.500 3 4-4.500 5 5" /></>,

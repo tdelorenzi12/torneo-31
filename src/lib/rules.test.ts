@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { announced, askOf, asksFor, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
+import { announced, askOf, asksFor, balances, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, owed, parseAmount, ranking, resultFor, settleUp, standings, surveyState } from './rules'
 import type { Answers } from './rules'
-import type { Game, Match, Player, Snapshot } from './types'
+import type { Expense, Game, Match, Player, Snapshot } from './types'
 
 let seed = 7
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -283,15 +283,52 @@ describe('cuentas', () => {
     for (const [text, value] of [['15000', 15000], ['15.000', 15000], ['$ 1.250.000', 1250000], ['1500,50', 1500.5], ['15.5', 15.5]] as const) expect(parseAmount(text)).toBe(value)
     for (const text of ['', '0', '-5', 'abc', '15,000', '1.50.000', '0.500']) expect(parseAmount(text)).toBeNull()
   })
-  it('el campeón paga 20% menos y lo recaudado cubre el total', () => {
-    const r = splitExpenses([{ id: 'x', concept: 'todo', amount: 400000 }], 8, 20)!
-    expect(r.champion).toBe(40000)
-    expect(r.others).toBe(51429)
-    for (let n = 2; n < 15; n++) {
-      const q = splitExpenses([{ id: 'x', concept: 'y', amount: 123457 }], n, 20)!
-      expect(q.champion + q.others * (n - 1)).toBeGreaterThanOrEqual(123457)
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0)
+  const spent = (id: string, amount: number, paid_by: string, shares: Record<string, number>, kind: Expense['kind'] = 'equal'): Expense =>
+    ({ id, concept: id, amount, kind, paid_by, shares, created_by: paid_by, updated_by: null, created_at: '', updated_at: '' })
+  const all = (n: number) => Object.fromEntries(people(n).map(p => [p.id, 1]))
+
+  it('divide en partes iguales, por partes y por montos sin perder un peso', () => {
+    const r = owed(spent('a', 100, 'p0', all(3)))
+    expect(Object.values(r).sort()).toEqual([33, 33, 34])
+    expect(owed(spent('a', 900, 'p0', { p0: 2, p1: 1 }, 'parts'))).toEqual({ p0: 600, p1: 300 })
+    expect(owed(spent('a', 900, 'p0', { p0: 850, p1: 50 }, 'exact'))).toEqual({ p0: 850, p1: 50 })
+    // El peso que sobra no le toca siempre al mismo.
+    expect(new Set(['a', 'b', 'c'].map(id => Object.entries(owed(spent(id, 100, 'p0', all(3)))).find(([, n]) => n === 34)![0])).size).toBe(3)
+  })
+  it('el campeón paga 20% menos en lo que se divide en partes iguales, y el resto pone la diferencia', () => {
+    const x = spent('a', 400000, 'p1', all(8)), r = owed(x, 'p0', 20)
+    expect(r.p0).toBe(40000)
+    expect(sum(r)).toBe(400000)
+    expect(Math.max(...Object.values(r)) - r.p1).toBeLessThanOrEqual(1)
+    expect(owed({ ...x, shares: { p1: 1, p2: 1 } }, 'p0', 20)).toEqual({ p1: 200000, p2: 200000 })
+    expect(owed({ ...x, shares: { p0: 1 } }, 'p0', 20)).toEqual({ p0: 400000 })
+    expect(owed(spent('b', 900, 'p1', { p0: 1, p1: 2 }, 'parts'), 'p0', 20)).toEqual({ p0: 300, p1: 600 })
+    expect(owed(x, 'p0', 100).p0).toBe(0)
+  })
+  it('los saldos dan cero, y pagando lo que se propone todos quedan a mano', () => {
+    for (let round = 0; round < 400; round++) {
+      const n = 2 + Math.floor(rnd() * 11), players = people(n), pick = () => players[Math.floor(rnd() * n)].id
+      const expenses = Array.from({ length: Math.floor(rnd() * 25) }, (_, i) => {
+        const amount = 1 + Math.floor(rnd() * 10 ** (1 + Math.floor(rnd() * 8))), kind = (['equal', 'parts', 'exact', 'payment'] as const)[Math.floor(rnd() * 4)]
+        if (kind === 'payment') { const from = pick(), to = pick(); return from === to ? spent('g' + i, amount, from, { [from]: 1 }) : spent('g' + i, amount, from, { [to]: amount }, kind) }
+        const who = players.filter(() => rnd() < 0.7).map(p => p.id); if (!who.length) who.push(pick())
+        const shares = kind === 'exact' ? owed(spent('x' + i, amount, 'p0', Object.fromEntries(who.map(id => [id, 1])))) : Object.fromEntries(who.map(id => [id, kind === 'parts' ? 1 + Math.floor(rnd() * 9) : 1]))
+        return spent('g' + i, amount, pick(), shares, kind)
+      })
+      const champion = rnd() < 0.5 ? pick() : '', discount = [0, 20, 12.5, 100][Math.floor(rnd() * 4)]
+      for (const x of expenses) { const r = owed(x, champion, discount); expect(sum(r)).toBe(x.amount); for (const v of Object.values(r)) expect(Number.isInteger(v) && v >= 0).toBe(true) }
+      const net = balances({ expenses, players }, champion, discount)
+      expect(sum(net)).toBe(0)
+      const plan = settleUp(net)
+      expect(plan.length).toBeLessThan(n)
+      const after = balances({ players, expenses: [...expenses, ...plan.map((t, i) => spent('pago' + i, t.amount, t.from, { [t.to]: t.amount }, 'payment'))] }, champion, discount)
+      expect(Object.values(after).every(v => v === 0)).toBe(true)
     }
-    expect(splitExpenses([], 8, 20)).toBeNull()
+  })
+  it('quienes se cancelan justo se pagan entre ellos', () => {
+    expect(settleUp({ a: -50, b: -30, c: 30, d: 50 })).toHaveLength(2)
+    expect(settleUp({ a: 0 })).toEqual([])
   })
 })
 

@@ -41,7 +41,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Galería', 'La noche']]) {
+  for (const [name, text] of [['Inicio', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Galería', 'La noche']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
     const section = page.getByRole('region', { name, exact: true })
@@ -52,13 +52,13 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   }
   await expect(page.getByRole('button', { name: 'Organizar' })).toHaveCount(0)
 
-  // Las cuentas están a la vista, pero solo entra quien organiza: ni con la dirección.
-  await nav.getByRole('button', { name: 'Hoy' }).click()
-  await expect(page.getByRole('button', { name: 'Cuentas beta' })).toBeDisabled()
-  await page.goto(link + '#cuentas')
-  await expect(nav.getByRole('button', { name: 'Hoy' })).toBeEnabled()
-  await expect(page).toHaveURL(/#hoy$/)
-  await expect(page.getByText('Los gastos')).toHaveCount(0)
+  // Cuentas se abre solo desde Inicio, con el saldo a la vista, y no es una sección.
+  await nav.getByRole('button', { name: 'Inicio' }).click()
+  await expect(nav.getByRole('button', { name: 'Cuentas' })).toHaveCount(0)
+  await page.getByRole('region', { name: 'Inicio', exact: true }).getByRole('button', { name: 'Cuentas beta Debés $10.000' }).click()
+  await expect(page.getByText('Le tenés que pagar a Beto')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cambiar el descuento del campeón' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Volver' }).click()
 
   await page.goto(link + '#novedades')
   // Hoy también muestra la última actividad, y durante la transición están las dos.
@@ -459,4 +459,64 @@ test('quien organiza da la orden de comenzar, aunque falte alguien, y se sortea 
   await expect.poll(() => sorteo.length).toBeGreaterThan(0)
   expect(dato.tournament.opened_at).toBeTruthy()
   expect(new Set(sorteo.flatMap(m => [...m.side_a, ...m.side_b]))).toEqual(new Set(players.slice(0, 7).map(p => p.id)))
+})
+
+test('cargar un gasto, que no se repita y anotar un pago', async ({ page }) => {
+  await fromIcon(page)
+  await page.addInitScript(k => { for (const x of ['sinfoto:', 'avisos:']) localStorage.setItem(x + k, '1') }, torneo.tournament.slug)
+  const [ana, beto, maxi, dani] = torneo.players.map(p => p.id)
+  const dato = { ...torneo, me: ana, expenses: structuredClone(torneo.expenses) as Record<string, unknown>[] }
+  const sent: Record<string, unknown>[] = []
+  await fakeBase(page, dato)
+  let cut = false
+  await page.route(/rpc\/save_expense/, async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const a = route.request().postDataJSON(); sent.push(a)
+    const twin = dato.expenses.find(x => x.id !== a.p_id && x.amount === a.p_amount && !a.p_again)
+    if (twin) return route.fulfill({ json: twin.id, headers })
+    if (!dato.expenses.some(x => x.id === a.p_id)) dato.expenses.push({ id: a.p_id, concept: a.p_concept, amount: a.p_amount, kind: a.p_kind, paid_by: a.p_paid_by, shares: a.p_shares, created_by: ana, updated_by: ana, created_at: '2026-12-31T17:00:00Z', updated_at: '2026-12-31T17:00:00Z' })
+    if (cut) { cut = false; return route.abort() }
+    return route.fulfill({ json: null, headers })
+  })
+  await page.goto(link + '#cuentas')
+  await page.getByRole('button', { name: 'Cerrar' }).click({ timeout: 2000 }).catch(() => {})
+  if (!page.url().endsWith('#cuentas')) await page.getByRole('button', { name: 'Cuentas beta' }).click()
+  await expect(page.getByText('$10.000').first()).toBeVisible()
+
+  await page.getByRole('button', { name: '+ Cargar un gasto' }).click()
+  await page.getByLabel('¿Qué se compró?').fill('Hielo')
+  await page.getByLabel('¿Cuánto salió?').fill('40.000')
+  await page.getByRole('group', { name: 'Entre quiénes' }).getByRole('button', { name: 'Dani' }).click()
+  await page.getByRole('button', { name: 'Agregar gasto' }).dblclick()
+  await expect(page.getByText('¿No es este, que ya está cargado?')).toBeVisible()
+  // La respuesta se pierde: el segundo intento lleva el mismo id.
+  cut = true
+  await page.getByRole('button', { name: 'Es otro, cargarlo' }).click()
+  await expect(page.getByText('No se pudo guardar')).toBeVisible()
+  await page.getByRole('button', { name: 'Es otro, cargarlo' }).click()
+  await expect(page.getByRole('heading', { name: 'Los gastos' })).toBeVisible()
+  expect(new Set(sent.map(x => x.p_id)).size).toBe(1)
+  expect(sent.length).toBe(3)
+  expect(sent[2].p_shares).toEqual({ [ana]: 1, [beto]: 1, [maxi]: 1 })
+  expect(dato.expenses).toHaveLength(2)
+
+  // Por montos no deja guardar si no cierra.
+  await page.getByRole('button', { name: '+ Cargar un gasto' }).click()
+  await page.getByLabel('¿Qué se compró?').fill('Super')
+  await page.getByLabel('¿Cuánto salió?').fill('1000')
+  await page.getByRole('button', { name: 'Montos' }).click()
+  await page.getByLabel('Cuánto le toca a Dani').fill('900')
+  await page.getByRole('button', { name: 'Agregar gasto' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Faltan repartir $100.')
+  await page.getByLabel('Cuánto le toca a Ana').fill('100')
+  await page.getByRole('button', { name: 'Agregar gasto' }).click()
+  await expect(page.getByRole('heading', { name: 'Los gastos' })).toBeVisible()
+  expect(sent[3].p_shares).toEqual({ [ana]: 100, [dani]: 900 })
+
+  // El pago que propone queda anotado y el saldo se actualiza.
+  await page.getByRole('button', { name: 'Ya me pagó' }).first().click()
+  await page.getByRole('button', { name: '¿Seguro? Tocá de nuevo' }).click()
+  await expect(page.getByText('te pagó').first()).toBeVisible()
+  expect(sent[4].p_kind).toBe('payment')
 })

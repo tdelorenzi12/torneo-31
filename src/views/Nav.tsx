@@ -2,7 +2,8 @@ import { Children, Fragment, useCallback, useEffect, useLayoutEffect, useRef, us
 import { createPortal, flushSync } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 
-export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['galeria', 'Galería']] as const
+// La primera se llama Inicio, pero su dirección sigue siendo `#hoy`: la usan los avisos ya mandados.
+export const TABS = [['hoy', 'Inicio'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['galeria', 'Galería']] as const
 const isTab = (x: string) => TABS.some(([k]) => k === x)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 

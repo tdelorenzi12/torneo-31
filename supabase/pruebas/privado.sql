@@ -21,7 +21,7 @@ begin
   insert into public.tournaments (slug, name) values (s, 'Privado') returning id into t;
   insert into public.players (tournament_id, name) values (t, 'Ana') returning id into p;
   insert into public.players (tournament_id, name) values (t, 'Beto') returning id into q;
-  insert into public.expenses (tournament_id, concept, amount) values (t, 'Carbón', 100);
+  perform public.save_expense(t, gen_random_uuid(), 'Carbón', 100, p, 'equal', jsonb_build_object(p, 1), null, false);
   assert jsonb_array_length(public.get_tournament(s) -> 'expenses') = 1, 'el dueño ve los gastos';
   select i.code into code from public.player_invites i where player_id = p;
   select i.code into code2 from public.player_invites i where player_id = q;
@@ -52,7 +52,7 @@ begin
   assert public.get_tournament(s) ->> 'me' = p::text and public.get_tournament(s, code2) ->> 'invited' is null, 'ya adentro, no necesita código';
   assert public.join_tournament(s, null, '', code2) = p, 'y no ocupa el lugar de otro';
   assert public.push_info(s) is not null, 'y puede activar los avisos';
-  assert public.get_tournament(s) -> 'expenses' = '[]' and (select count(*) from public.expenses) = 0, 'los gastos no le llegan';
+  assert public.get_tournament(s) -> 'expenses' = '[]' and (select count(*) from public.expenses) = 0, 'los gastos no le llegan hasta que empieza';
 
   perform pg_temp.soy(intruso);
   assert public.get_tournament(s, code) is null, 'una invitación usada no abre';

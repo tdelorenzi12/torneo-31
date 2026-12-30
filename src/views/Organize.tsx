@@ -86,7 +86,7 @@ function Players({ s, save, go }: Props) {
           <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}{p.linked && <small className="mute under">Con cuenta</small>}</span>
           {p.linked && !closed && <Confirm onConfirm={() => save(() => run(supabase.from('players').update({ user_id: null }).eq('id', p.id)), 'Listo: mandale su invitación nueva')}>Desvincular</Confirm>}
           {closed ? null : !p.active ? <button onClick={() => mark(p, true)}>Volvió</button>
-            : inMatch(p) ? <Confirm onConfirm={() => mark(p, false)}>Se va</Confirm>
+            : inMatch(p) || s.expenses.some(x => x.paid_by === p.id || p.id in x.shares) ? <Confirm onConfirm={() => mark(p, false)}>Se va</Confirm>
             : <Confirm onConfirm={() => save(() => run(supabase.from('players').delete().eq('id', p.id)), 'Quitado')}>Quitar</Confirm>}
         </div>
       ))}
