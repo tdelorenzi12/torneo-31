@@ -1,0 +1,40 @@
+# Temporal: prueba de carga contra una copia de prueba. Se borra al terminar.
+name: Estrés temporal
+on:
+  push:
+    branches: [claude/project-thread-3mbplg]
+    paths: [estres-temporal/**]
+permissions:
+  contents: read
+concurrency: estres-temporal
+jobs:
+  corta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_SUPABASE_URL: https://dzvaqfkmbbkqkydhskrr.supabase.co
+      VITE_SUPABASE_KEY: sb_publishable_yiwPJm2qGCNjfcO5gqO8ZQ_C5e3Zaoz
+      VITE_SPLASH_MS: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npx vite build && ! grep -rq qykepftvznrzrbtskgqt dist && npx playwright install --with-deps chromium
+      - run: node estres-temporal/rafaga.mjs
+        if: ${{ !cancelled() }}
+      - run: node estres-temporal/fotos.mjs
+        if: ${{ !cancelled() }}
+      - run: (npx vite preview --port 4173 & ) && sleep 3 && node estres-temporal/pantalla.mjs
+        if: ${{ !cancelled() }}
+  larga:
+    needs: corta
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: node estres-temporal/larga.mjs
