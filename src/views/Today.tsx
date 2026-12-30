@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Album } from '../lib/album'
 import { run, supabase } from '../lib/db'
-import { askOf, asksFor, dayOf, inDispute, isPlayed, nextFor, nextUp, outcome, ranking, resultFor, surveyState } from '../lib/rules'
+import { askOf, asksFor, dayOf, inDispute, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { AlbumCard } from './Gallery'
@@ -90,12 +90,13 @@ const Bills = ({ edit, go }: Props) => <button className="bills row" disabled={!
 /** Lo que tiene que hacer quien organiza, si hay algo. */
 function Host({ s, edit, mine, go, save }: Props) {
   if (!edit || s.tournament.closed_at) return null
-  const n = activeOf(s).length, undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), r = outcome(s, false, null)
+  const n = activeOf(s).length, undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), late = needsRedraw(s), r = outcome(s, false, null)
   const dispute = s.matches.find(m => inDispute(m) && gameOf(s, m).enabled && !askOf(m, mine, edit))
   const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Mandales su invitación.`, 'Invitar', () => go('invitar')]
     : surveyPending(s) || n < 2 ? []
     : dispute ? [`No coinciden en ${gameOf(s, dispute).name}: lo define ${judgeOf(s, dispute)}.`, 'Ver', () => go('partido/' + dispute.id)]
     : undrawn.length ? [`Falta sortear ${names(undrawn.map(g => g.name))}.`, 'Sortear', () => void save(() => redraw(s, undrawn, s.players), 'Sorteado')]
+    : late.length ? [`Hay que volver a sortear ${names(late.map(g => g.name))} para que jueguen todos.`, 'Sortear', () => void save(() => redraw(s, late, s.players), 'Sorteado')]
     : r.kind === 'open' && r.allPlayed ? ['¡Se jugó todo! ¿Coronamos al campeón?', 'Cerrar', () => go('cierre')] : []
   return text ? <div className="host row"><b className="grow">{text}</b><button onClick={act}>{action}</button></div> : null
 }
