@@ -6,7 +6,7 @@ import { keepPush, pushState } from '../lib/push'
 import { announced, asksFor, isPlayed } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
-import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, Viewer } from './Gallery'
+import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
@@ -20,7 +20,7 @@ import { News, Today } from './Today'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') ? 'galeria' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
 const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
@@ -168,11 +168,11 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   }, [asked, free, go])
 
   const [base, top] = layers(over)
-  const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/')
+  const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/'), picking = /^elegir(\/|$)/.test(base)
   const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
   const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
   // Una dirección vieja, o de una pantalla que no es para esta cuenta: a Hoy, que si no quedaría todo trabado.
-  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !photo && !(top === 'camara' && mine)
+  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine)
   useEffect(() => { if (lost) go('hoy') }, [lost, go])
 
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
@@ -198,6 +198,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
         </Pager>
       </div>
       {shots && <AlbumScreen key={base} {...props} album={album} only={base.slice(6)} above={above} covered={!!top} />}
+      {picking && <PickPhotos key={base} s={s} album={album} only={base.slice(7)} back={back} />}
       {title && <Screen key={base} title={title} back={back}>
         {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
           : base === 'novedades' ? <News {...props} />

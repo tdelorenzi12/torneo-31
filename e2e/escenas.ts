@@ -73,6 +73,8 @@ export const escenas: Escena[] = [
   { nombre: 'partido: corregir', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño', tocar: ['Corregir'] },
   { nombre: 'partido: con fotos', hash: '#partido/' + jugadoPar.id, datos: sorteado },
   { nombre: 'cámara: de qué es la foto', hash: '#camara', datos: sorteado },
+  { nombre: 'álbum: elegir', hash: '#elegir', datos: sorteado, tocar: ['Todas', 'Todas', 'Todas'] },
+  { nombre: 'álbum: elegir de un juego', hash: '#elegir/' + games[5].id, datos: sorteado },
   { nombre: 'álbum: un juego', hash: '#album/' + games[5].id, datos: sorteado },
   { nombre: 'álbum: vacío', hash: '#album/' + games[4].id, datos: sorteado },
   { nombre: 'álbum: una foto', hash: `#foto/${id(204)}`, datos: sorteado },
