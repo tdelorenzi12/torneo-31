@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Notice, replacePending, rpc, run } from '../lib/db'
+import { Notice, replacePending, rpc, run, supabase } from '../lib/db'
 import { drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 import { Icon } from './Icon'
@@ -89,6 +89,15 @@ export function redraw(s: Snapshot, games: Game[], players: Player[]) {
   const next = drawGames(games, players, s.matches.filter(m => isPlayed(m) || !games.some(g => g.id === m.game_id)), Math.random, s.tournament.survey_done_at ? s.answers : {})
   return run(replacePending(s.tournament.id, games.map(g => g.id), next))
 }
+/** Marca que alguien no juega, o que volvió. Lo jugado queda y se sortea de nuevo lo pendiente.
+ * Antes del sorteo cambia también cuántos se esperan: si no, el cuestionario quedaría cerrado para los demás. */
+export async function setActive(s: Snapshot, p: Player, on: boolean) {
+  const t = s.tournament, players = s.players.map(x => (x.id === p.id ? { ...x, active: on } : x)), n = players.filter(x => x.active).length
+  const size = on ? Math.max(t.survey_size, n) : activeOf(s).length >= t.survey_size ? Math.max(2, n) : t.survey_size
+  await run(supabase.from('players').update({ active: on }).eq('id', p.id))
+  if (!s.matches.length && size !== t.survey_size) await run(supabase.from('tournaments').update({ survey_size: size }).eq('id', t.id))
+  await redraw(s, s.games.filter(g => isDrawn(s, g)), players)
+}
 /** Link para compartir. Las otras direcciones de Vercel pueden pedir iniciar sesión, así que siempre se pasa la pública. */
 export const publicLink = () => (location.hostname.endsWith('.vercel.app') ? 'https://boni-day.vercel.app' : location.origin) + location.pathname
 /** Todavía se espera el cuestionario: sortear ahora lo dejaría sin efecto. */
@@ -101,9 +110,9 @@ export const Share = ({ label, onClick, disabled, primary }: { label: string; on
 )
 
 /** Botón que pide un segundo toque para acciones que no se deshacen solas. */
-export function Confirm({ children, onConfirm, disabled }: { children: ReactNode; onConfirm: () => void; disabled?: boolean }) {
+export function Confirm({ children, onConfirm, disabled, primary }: { children: ReactNode; onConfirm: () => void; disabled?: boolean; primary?: boolean }) {
   const [armed, setArmed] = useState(false)
   useEffect(() => { if (armed) { const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t) } }, [armed])
-  return <button type="button" disabled={disabled} className={armed ? 'danger' : ''} onClick={() => { if (armed) onConfirm(); setArmed(!armed) }}>{armed ? '¿Seguro? Tocá de nuevo' : children}</button>
+  return <button type="button" disabled={disabled} className={armed ? 'danger' : primary ? 'primary' : ''} onClick={() => { if (armed) onConfirm(); setArmed(!armed) }}>{armed ? '¿Seguro? Tocá de nuevo' : children}</button>
 }
 

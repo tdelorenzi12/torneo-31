@@ -255,10 +255,10 @@ export function affinity(g: Game, answers: Answers, x: string, y: string): numbe
 export const needsTeams = (m: Match) => m.side_a.length === 2 && !m.teams_at && !isPlayed(m)
 
 /** En qué anda el cuestionario. Si se sortea sin esperarlo, deja de existir. */
-export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matches' | 'games' | 'answered'>): 'joining' | 'open' | 'done' | 'off' {
+export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matches' | 'games' | 'answered' | 'drawn'>): 'joining' | 'open' | 'done' | 'off' {
   const t = s.tournament
   if (t.survey_done_at) return 'done'
-  if (t.closed_at || s.matches.length || !s.games.some(g => g.enabled)) return 'off'
+  if (t.closed_at || s.matches.length || s.drawn || !s.games.some(g => g.enabled)) return 'off'
   return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
 }
 

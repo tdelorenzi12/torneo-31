@@ -8,7 +8,7 @@ export type Escena = {
   /** En el navegador en vez de desde el ícono. */
   navegador?: boolean; android?: boolean; agente?: string
   hora?: string; avisos?: 'default' | 'granted' | 'denied'
-  /** Botones que se tocan antes de medir, por su texto. */
+  /** Botones que se tocan antes de medir, por su texto o su nombre. */
   tocar?: string[]
 }
 
@@ -29,7 +29,7 @@ const confirmar = m(4, [0], [5], [2, 1], { review: 'pending', review_at: T(15), 
 const discusion = m(4, [2], [5], [2, 1], { review: 'disputed', review_at: T(15), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[2], referee: p[0] })
 const miDiscusion = m(4, [0], [5], [2, 1], { review: 'disputed', review_at: T(12), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[0], referee: p[1] })
 
-const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as object[], answered: [] as string[], answers: {},
+const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as object[], drawn: false, answered: [] as string[], answers: {},
   news: [{ id: id(41), body: 'Arrancamos a las 15 en lo de Hecke: traigan hielo, vasos y la paleta de ping pong', created_at: T(14) }],
   expenses: [{ id: id(51), concept: 'Comida, bebidas y hielo para la noche', amount: 1234567 }, { id: id(52), concept: 'Carbón', amount: 40000 }] }
 const pocos = { ...base, album: '0 ', players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
@@ -40,6 +40,8 @@ const faltaAlguien = { ...sorteado, news: [], games: games.filter(g => g.name !=
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
+const espera = { ...base, tournament: { ...tournament, opened_at: null, survey_size: 7 }, answered: [p[0]], news: [], players: players.map((x, i) => ({ ...x, linked: i % 3 !== 1 })) }
+const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, players }
 const invitado = { ...pocos, me: null, invited: p[5], players }
 const code = '#i=0123456789abcdef0123456789abcdef'
 
@@ -87,6 +89,16 @@ export const escenas: Escena[] = [
   { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
   ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `terminado: ${hash}`, hash: '#' + hash, quien: 'dueño', datos: { ...final, tournament: { ...final.tournament, tiebreak_winner: p[5] } } })),
   { nombre: 'empate en la punta', hash: '#tabla', datos: empate, quien: 'dueño' },
+  { nombre: 'espera: la sala', datos: espera },
+  { nombre: 'espera: falta activar los avisos', datos: espera, avisos: 'default', navegador: true },
+  { nombre: 'espera: cuestionario a medias', datos: { ...espera, answered: [] }, tocar: ['Cerrar'] },
+  { nombre: 'espera: mi cuenta', hash: '#perfil', datos: espera },
+  { nombre: 'espera: lo que ve quien organiza', hash: '#espera', datos: espera, quien: 'dueño' },
+  { nombre: 'comenzar: faltan responder', hash: '#comienzo', datos: espera, quien: 'dueño' },
+  { nombre: 'comenzar: con partidos de prueba', hash: '#comienzo', datos: { ...espera, matches: sorteado.matches, drawn: true }, quien: 'dueño' },
+  { nombre: 'comenzar: uno no viene', hash: '#comienzo', datos: { ...espera, players: espera.players.map((x, i) => ({ ...x, active: i !== 1 })) }, quien: 'dueño', tocar: ['No viene'] },
+  { nombre: 'comenzar: ya empezó', hash: '#comienzo', datos: sorteado, quien: 'dueño' },
+  { nombre: 'comenzar: todo listo', datos: listos, quien: 'dueño' },
   { nombre: 'invitación: portada', hash: code, datos: invitado, quien: 'nadie' },
   { nombre: 'invitación: crear cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Sumarme'] },
   { nombre: 'invitación: ya tengo cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Ya tengo cuenta'] },

@@ -17,10 +17,11 @@ import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
+import { Kickoff, notOpen, Waiting } from './Waiting'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over === 'espera' ? 'comienzo' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
 const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
@@ -65,9 +66,9 @@ export function TournamentPage({ slug }: { slug: string }) {
     return () => navigator.serviceWorker.removeEventListener('message', told)
   }, [slug])
 
-  // Cuando responde el último, el primer teléfono de un jugador que se entera sortea los partidos.
+  // Cuando respondieron todos y el torneo ya empezó, el primer teléfono de un jugador que se entera sortea los partidos.
   const drawing = useRef('')
-  const due = s && s.me && s.tournament.survey_done_at && !s.tournament.closed_at && !s.matches.length ? s.tournament.survey_done_at : ''
+  const due = s && s.me && s.tournament.survey_done_at && !s.tournament.closed_at && !notOpen(s) && !s.matches.length ? s.tournament.survey_done_at : ''
   useEffect(() => {
     if (!s || !due || drawing.current === due) return
     drawing.current = due
@@ -90,7 +91,8 @@ export function TournamentPage({ slug }: { slug: string }) {
   // Al tocar el aviso de Año Nuevo se ve el saludo, aunque se abra en el navegador.
   if (install && !greet && (out || s)) return <Install name={s?.players.find(p => p.id === s.invited)?.name} used={out && !!invite} skip={() => { stayInBrowser(); setInstall(false) }} />
   if (out) return <Locked email={email} invite={!!invite} />
-  if (!s || (!ready && !waited)) return <Splash offline={status === 'offline'} />
+  // Si todavía no empezó hay que saber quién es: quien organiza entra y los demás esperan.
+  if (!s || (!ready && (!waited || notOpen(s)))) return <Splash offline={status === 'offline'} />
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
       <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} />
@@ -176,17 +178,29 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
     go('partido/' + ask.id)
   }, [asked, free, go])
 
+  // Estaba en la sala de espera y el torneo empezó.
+  const waiting = !edit && !s.invited && notOpen(s)
+  const [kickoff, setKickoff] = useState(false)
+  const waited = useRef(false)
+  useEffect(() => { if (waiting) waited.current = true; else if (waited.current) { waited.current = false; if (s.tournament.opened_at) setKickoff(true) } }, [waiting])
+
   const [base, top] = layers(over)
   const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/'), picking = /^elegir(\/|$)/.test(base)
   const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
   const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
   // Una dirección vieja, o de una pantalla que no es para esta cuenta: a Hoy, que si no quedaría todo trabado.
-  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine)
+  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine) && !(over === 'espera' && edit)
   useEffect(() => { if (lost) go('hoy') }, [lost, go])
 
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
   if (offer && ready && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
+  if (waiting) return <>
+    <div inert={base === 'perfil'}><Waiting {...props} join={join} offline={offline} /></div>
+    {base === 'perfil' && <Screen title="Mi cuenta" back={back}><Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} /></Screen>}
+  </>
+  if (kickoff) return <Kickoff s={s} done={() => slide('next', () => setKickoff(false))} />
+  if (over === 'espera' && edit) return <Waiting {...props} join={join} preview />
   if (over === 'grupos') return <DrawStory {...props} />
 
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length

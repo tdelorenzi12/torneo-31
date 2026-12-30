@@ -4,6 +4,8 @@ export type Tournament = {
   tiebreak_challenge: string | null; tiebreak_winner: string | null; created_at: string
   /** Con cuántos jugadores se abre el cuestionario, y cuándo terminó. */
   survey_size: number; survey_done_at: string | null
+  /** Cuándo lo abrió quien organiza. Nulo: los demás están en la sala de espera. */
+  opened_at?: string | null
 }
 export type Game = {
   id: string; name: string; team_size: 1 | 2; allow_draw: boolean
@@ -37,6 +39,8 @@ export type Snapshot = {
   me: string | null
   /** De quién es la invitación con la que se está mirando, si todavía no se sumó. */
   invited?: string | null
+  /** Ya hay partidos sorteados, aunque todavía no se muestren. */
+  drawn?: boolean
   /** Cambia cuando se suma o se borra una foto de la galería. Vacío si no se puede ver. */
   album?: string | null
   /** Quiénes respondieron. Las respuestas ajenas llegan recién cuando termina el cuestionario. */

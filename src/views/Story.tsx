@@ -39,7 +39,7 @@ export function Seats({ s, size = 52 }: { s: Snapshot; size?: number }) {
 }
 
 /** "Es hoy", "Es mañana" o "31 de diciembre". */
-function when(date: string | null) {
+export function when(date: string | null) {
   if (!date) return ''
   const day = new Date(date + 'T00:00:00'), today = new Date(); today.setHours(0, 0, 0, 0)
   const days = Math.round((day.getTime() - today.getTime()) / 864e5)
@@ -94,9 +94,9 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
   if (arrived && mine) {
     const next = missing === 'preguntas', n = activeOf(s).length
     return (
-      <Page color="tint-4" title={`¡Estás adentro, ${nameOf(s, mine)}!`} foot={<button className="primary" onClick={() => slide('next', () => next ? setArrived(false) : done())}>{next ? 'Elegir con quién jugar' : 'Ver el torneo'}</button>}>
+      <Page color="tint-4" title={`¡Estás adentro, ${nameOf(s, mine)}!`} foot={<button className="primary" onClick={() => slide('next', () => next ? setArrived(false) : done())}>{next ? 'Elegir con quién jugar' : t.opened_at === null ? 'Ir a la sala de espera' : 'Ver el torneo'}</button>}>
         <div className="hello"><Confetti /><Face index={indexOf(s, mine)} size={190} photo={photo || undefined} /></div>
-        {n < t.survey_size ? <p>Ya son {n} de {t.survey_size}. Cuando estén todos, cada uno elige con quién quiere jugar.</p> : <p>Ya están los {n}. Falta lo mejor: elegir con quién querés jugar.</p>}
+        {!next && t.opened_at === null ? <p>El torneo todavía no empezó. Te guardamos el lugar en la sala de espera.</p> : n < t.survey_size ? <p>Ya son {n} de {t.survey_size}. Cuando estén todos, cada uno elige con quién quiere jugar.</p> : <p>Ya están los {n}. Falta lo mejor: elegir con quién querés jugar.</p>}
         <Seats s={s} size={40} />
       </Page>
     )
@@ -248,7 +248,7 @@ function Survey({ s, save, mine, onDone, close }: Props & { onDone: () => void; 
         const n = picked.indexOf(p.id)
         return <button key={p.id} type="button" aria-pressed={n >= 0} onClick={() => toggle(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}<small>{n < 0 ? '\u00a0' : n ? '2ª opción' : '1ª opción'}</small></button>
       })}</div>
-      <p className="small">Cuando respondan todos, se va a ver qué eligió cada uno.</p>
+      <p className="small">{s.tournament.opened_at === null ? 'Cuando arranque el torneo' : 'Cuando respondan todos'}, se va a ver qué eligió cada uno.</p>
     </Page>
   )
 }

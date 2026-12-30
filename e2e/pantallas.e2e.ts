@@ -380,3 +380,68 @@ test('si a alguien le falta partido, quien organiza lo ve en Hoy y al sortear en
     expect([...new Set(own.flatMap(m => [...m.side_a, ...m.side_b]))].sort()).toEqual(datos.players.map(x => x.id).sort())
   }
 })
+
+test('hasta que empieza, un jugador queda en la sala de espera, y al empezar se abre solo', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const yo = torneo.players[0].id, players = torneo.players.map((p, i) => ({ ...p, linked: i < 2, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, me: yo, players, matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: null as string | null } }
+  const pedidos: string[] = []
+  page.on('request', r => pedidos.push(r.url()))
+  await fakeBase(page, dato)
+  // Ni con la dirección de otra pantalla.
+  for (const hash of ['', '#tabla', '#organizar', '#partido/' + torneo.matches[0].id, '#camara', '#espera']) {
+    await page.goto(link + '?' + hash.length + hash)
+    await expect(page.getByRole('heading', { name: 'Ya va a comenzar' })).toBeVisible()
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+  }
+  await expect(page.getByText('Ya entraron 2 de 4')).toBeVisible()
+  await page.getByRole('button', { name: 'Mi cuenta' }).click()
+  await expect(page.getByRole('button', { name: 'Cambiar mi apodo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Volver' }).click()
+  expect(pedidos.filter(u => u.includes('first_draw'))).toEqual([]) // todavía no se sortea
+
+  dato.tournament.opened_at = '2026-12-31T18:00:00Z'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByRole('heading', { name: '¡Arrancó el torneo!' })).toBeVisible()
+  await expect.poll(() => pedidos.some(u => u.includes('first_draw'))).toBe(true)
+  await page.getByRole('button', { name: '¡A jugar!' }).click()
+  await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
+})
+
+test('quien organiza da la orden de comenzar, aunque falte alguien, y se sortea con los que están', async ({ page }) => {
+  await page.addInitScript(({ user }) => {
+    sessionStorage.setItem('en-el-navegador', '1')
+    localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user }))
+  }, { user: { id: '00000000-0000-4000-8000-000000000099', aud: 'authenticated', email: 'a@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-12-30T12:00:00Z' } })
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: `00000000-0000-4000-8000-0000000003${10 + i}`, name: 'J' + i, active: true, linked: i < 7, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, me: players[0].id, players, matches: [] as object[], news: [], drawn: false, answered: players.slice(0, 6).map(p => p.id),
+    tournament: { ...torneo.tournament, survey_size: 8, survey_done_at: null as string | null, opened_at: null as string | null } }
+  let sorteo: { side_a: string[]; side_b: string[] }[] = []
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const r = route.request(), url = r.url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+    const ok = (json: unknown = null) => route.fulfill({ json, headers })
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (url.includes('/rpc/get_tournament')) return ok(dato)
+    if (url.includes('/rpc/get_photos')) return ok({})
+    if (url.includes('/rpc/first_draw')) { sorteo = r.postDataJSON().p_matches; return ok(true) }
+    if (url.includes('/rest/v1/tournaments') && r.method() === 'PATCH') { Object.assign(dato.tournament, r.postDataJSON()); return ok() }
+    if (url.includes('/rest/v1/players') && r.method() === 'PATCH') { Object.assign(players.find(p => url.includes(p.id))!, r.postDataJSON()); return ok() }
+    if (url.includes('/rest/v1/tournaments')) return ok({ id: dato.tournament.id })
+    return ok()
+  })
+  await page.routeWebSocket(/base\.invalid/, () => {})
+  await page.goto(link + '#comienzo')
+  await expect(page.getByText(/entre los 8\. Falta que respondan J6 y J7/)).toBeVisible()
+  const last = page.locator('.line', { hasText: 'J7' })
+  await last.getByRole('button', { name: 'No viene' }).click()
+  await last.getByRole('button', { name: /Seguro/ }).click()
+  await expect(last.getByRole('button', { name: 'Al final viene' })).toBeVisible()
+  expect(dato.tournament.survey_size).toBe(7)
+  await expect(page.getByText(/entre los 7\. Falta que respondan J6/)).toBeVisible()
+  expect(sorteo).toEqual([])
+  await page.getByRole('button', { name: 'Comenzar el torneo' }).click()
+  await page.getByRole('button', { name: /Seguro/ }).click()
+  await expect.poll(() => sorteo.length).toBeGreaterThan(0)
+  expect(dato.tournament.opened_at).toBeTruthy()
+  expect(new Set(sorteo.flatMap(m => [...m.side_a, ...m.side_b]))).toEqual(new Set(players.slice(0, 7).map(p => p.id)))
+})
