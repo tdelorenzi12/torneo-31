@@ -19,22 +19,27 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
-test('un invitado recorre las cuatro secciones', async ({ page }) => {
+test('quien solo mira recorre las cuatro secciones y las novedades', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
   await fakeBase(page, torneo)
   await page.goto(link)
-  await expect(page.getByRole('heading', { name: 'Torneo de prueba' })).toBeVisible()
+  await page.getByRole('button', { name: 'Solo mirar' }).click()
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  const detail = page.locator('section.detail')
-  for (const [name, text] of [['Tabla', ''], ['Partidos', 'Para jugar ya'], ['Cuentas', '$'], ['Novedades', 'Arrancamos a las 15']]) {
+  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
-    if (text) await expect(detail).toContainText(text)
-    const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    const section = page.getByRole('region', { name, exact: true })
+    await expect(section).toContainText(text)
+    await expect(section).toBeInViewport({ ratio: 0.9 })
+    const extra = await section.evaluate(el => el.scrollWidth - el.clientWidth)
     expect(extra, `${name} se sale de la pantalla`).toBeLessThanOrEqual(0)
   }
   await expect(page.getByRole('button', { name: 'Organizar' })).toHaveCount(0)
+
+  await page.goto(link + '#novedades')
+  await expect(page.getByText('Arrancamos a las 15')).toBeVisible()
 })
 
 test('un link mal copiado lo dice', async ({ page }) => {
