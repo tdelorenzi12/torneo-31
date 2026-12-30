@@ -140,6 +140,8 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 .mixing .player { animation: mix .45s ease-in-out 2 alternate; } .mixing .player:nth-child(1) { --x: 106%; --y: 0; } .mixing .player:nth-child(2) { --x: 0; --y: 106%; } .mixing .player:nth-child(3) { --x: 0; --y: -106%; } .mixing .player:nth-child(4) { --x: -106%; --y: 0; }
 @keyframes mix { to { transform: translate(var(--x), var(--y)) rotate(4deg); } }
 .win { gap: 10px; animation: pop .5s cubic-bezier(.2, 1.5, .5, 1); } @keyframes pop { from { transform: scale(.4); } }
+.version { display: grid; gap: 4px; background: #fff; color: var(--ink); border-radius: 22px; padding: 16px; box-shadow: 0 5px 0 var(--d); }
+.flag { justify-self: center; background: var(--soft); color: var(--ink); font-weight: 800; border-radius: 10px; padding: 4px 10px; } .fight { background: var(--sun); }
 .under-play { background: #fff; padding: 14px 18px calc(18px + var(--bottom)); } .under-play button { background: var(--soft); }
 
 /* La historia: una pantalla, una cosa */

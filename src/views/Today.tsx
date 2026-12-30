@@ -1,12 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { run, supabase } from '../lib/db'
-import { dayOf, isPlayed, nextFor, nextUp, outcome, ranking, resultFor, surveyState } from '../lib/rules'
+import { askOf, asksFor, dayOf, inDispute, isPlayed, nextFor, nextUp, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { Eve } from './NewYear'
 import { missingStep, drawSeen, Seats } from './Story'
-import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, names, nameOf, num, peopleOf, redraw, sentence, surveyPending, tint, useOnce, type Props } from './shared'
+import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
 type All = Props & { join: () => void; login: () => void }
 
@@ -30,11 +30,17 @@ function Card({ color = '', title, children, faces, action, onClick, small }: { 
 const pts = (n: number) => `${num(n)} ${n === 1 ? 'punto' : 'puntos'}`
 
 function Now(props: All) {
-  const { s, mine, email, go, join, login } = props
+  const { s, edit, mine, email, go, join, login } = props
   const t = s.tournament, state = surveyState(s), missing = missingStep(props)
   const result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   if (result.kind === 'champion') return <Card color="tint-4" title={`¡Ganó ${nameOf(s, result.player.id)}!`} faces={<Face index={indexOf(s, result.player.id)} size={130} crown />} action="Ver la tabla final" onClick={() => go('tabla')}><p>Paga {num(Number(t.discount))}% menos.</p></Card>
   if (result.kind === 'tie') return <Card color="tint-4" title="¡Empate en la punta!" faces={<div className="faces">{result.players.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={72} />)}</div>} action="Ver cómo se define" onClick={() => go('tabla')} />
+  // Alguien espera tu respuesta: va antes que jugar el próximo.
+  const ask = t.closed_at ? undefined : asksFor(s, mine, edit)[0]
+  if (ask) {
+    const decide = askOf(ask, mine, edit) === 'decide', g = gameOf(s, ask)
+    return <Card color={tint(s, g)} small={g.name} title={decide ? 'Te toca definir' : '¿Fue así?'} faces={<div className="faces duo">{peopleOf(ask).map(id => <Face key={id} index={indexOf(s, id)} size={64} />)}</div>} action={decide ? 'Ver qué dice cada uno' : 'Contestar'} onClick={() => go('partido/' + ask.id)}><p className="ask">{decide ? 'No se ponen de acuerdo en el resultado.' : sentence(s, ask)}</p></Card>
+  }
   if (missing === 'preguntas') return <Card color="tint-3" title="¿Con quién querés jugar?" faces={<Seats s={s} size={48} />} action="Elegir" onClick={join}><p>Ya están todos. Es una pregunta por juego.</p></Card>
   if (missing === 'foto') return <Card color="tint-3" title="Te falta la foto" faces={<Face index={indexOf(s, mine)} size={110} />} action="Sacarme una selfie" onClick={join} />
 
@@ -76,11 +82,13 @@ function Now(props: All) {
 }
 
 /** Lo que tiene que hacer quien organiza, si hay algo. */
-function Host({ s, edit, go, save }: Props) {
+function Host({ s, edit, mine, go, save }: Props) {
   if (!edit || s.tournament.closed_at) return null
   const n = activeOf(s).length, undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), r = outcome(s, false, null)
+  const dispute = s.matches.find(m => inDispute(m) && gameOf(s, m).enabled && !askOf(m, mine, edit))
   const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Pasales el link.`, 'Invitar', () => go('invitar')]
     : surveyPending(s) || n < 2 ? []
+    : dispute ? [`No coinciden en ${gameOf(s, dispute).name}: lo define ${judgeOf(s, dispute)}.`, 'Ver', () => go('partido/' + dispute.id)]
     : undrawn.length ? [`Falta sortear ${names(undrawn.map(g => g.name))}.`, 'Sortear', () => void save(() => redraw(s, undrawn, s.players), 'Sorteado')]
     : r.kind === 'open' && r.allPlayed ? ['¡Se jugó todo! ¿Coronamos al campeón?', 'Cerrar', () => go('cierre')] : []
   return text ? <div className="host row"><b className="grow">{text}</b><button onClick={act}>{action}</button></div> : null
@@ -106,7 +114,7 @@ function stops({ s, mine }: Props): Stop[] {
   const day = dayOf(s, mine)
   const matches = day.map((m): Stop => {
     const g = gameOf(s, m)
-    return { key: m.id, icon: gameIcon(g), color: tint(s, g), title: g.name, note: isPlayed(m) ? told(s, m, mine) : facing(s, m, mine).replace(/^./, c => c.toUpperCase()), done: isPlayed(m), to: 'partido/' + m.id }
+    return { key: m.id, icon: gameIcon(g), color: tint(s, g), title: g.name, note: inDispute(m) ? reviewNote(s, m) : isPlayed(m) ? told(s, m, mine) : facing(s, m, mine).replace(/^./, c => c.toUpperCase()), done: isPlayed(m), to: 'partido/' + m.id }
   })
   const waiting = games.filter(g => !isDrawn(s, g)).map((g): Stop => ({ key: g.id, icon: gameIcon(g), color: tint(s, g), title: g.name, note: 'Falta sortear', done: false }))
   return [{ key: 'alta', icon: 'listo', color: 'tint-5', title: 'Estás adentro', note: `Como ${nameOf(s, mine)}`, done: true, to: 'perfil' }, ...survey, ...matches, ...waiting, end]
@@ -146,7 +154,7 @@ function Board(props: All) {
 function feed(s: Snapshot) {
   return [
     ...s.news.map(n => ({ id: n.id, at: n.created_at, text: n.body, own: true })),
-    ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.played_at ?? '', text: `${gameOf(s, m)?.name}: ${sentence(s, m)}`, own: false })),
+    ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.played_at ?? '', text: `${gameOf(s, m)?.name}: ${inDispute(m) ? reviewNote(s, m) : sentence(s, m)}`, own: false })),
   ].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
 }
 const Time = ({ at }: { at: string }) => <small className="mute">{new Date(at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</small>

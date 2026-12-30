@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Notice, replacePending, rpc, run } from '../lib/db'
-import { drawGames, isPlayed, needsTeams, surveyState } from '../lib/rules'
+import { drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
 /** Último resultado que se puede deshacer, y cómo. */
@@ -50,6 +50,18 @@ export function sentence(s: Snapshot, m: Match) {
   const hi = Math.max(m.score_a!, m.score_b!), lo = Math.min(m.score_a!, m.score_b!)
   const score = hasScore(m) ? ` ${hi} a ${lo}` : ''
   return hi === lo ? `${side(s, x)} y ${side(s, y)} empataron${score}` : `${side(s, x)} le ${x.length > 1 ? 'ganaron' : 'ganó'} a ${side(s, y)}${score}`
+}
+
+/** La otra versión de un partido en discusión, como si fuera su resultado. */
+export const altOf = (m: Match): Match => ({ ...m, score_a: m.alt_a ?? 0, score_b: m.alt_b ?? 0 })
+/** Quién define una discusión. */
+export const judgeOf = (s: Snapshot, m: Match) => m.referee ? nameOf(s, m.referee) : 'quien organiza'
+/** En qué quedó un resultado, en una línea. Vacío si no hay nada que aclarar. */
+export function reviewNote(s: Snapshot, m: Match) {
+  if (inDispute(m)) return `No coinciden. Lo define ${judgeOf(s, m)}.`
+  if (!isPlayed(m)) return ''
+  if (m.review === 'pending') return `Falta que lo confirme ${(sideOf(m, m.loaded_by) === 'a' ? m.side_b : m.side_a).map(id => nameOf(s, id)).join(' o ')}. Mientras tanto, suma.`
+  return m.review === 'ok' ? 'Confirmado por los dos lados.' : m.review === 'ruled' ? `Lo definió ${judgeOf(s, m)}.` : ''
 }
 
 /** Evita que un doble toque guarde dos veces: mientras corre, ignora los envíos siguientes. */

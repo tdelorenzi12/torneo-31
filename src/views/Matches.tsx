@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
-import { rpc, run, supabase } from '../lib/db'
-import { isPlayed, needsTeams, nextFor, nextUp } from '../lib/rules'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { rpc } from '../lib/db'
+import { askOf, inDispute, isPlayed, needsTeams, nextFor, nextUp, settled, sideOf } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
 import { gameIcon, Icon } from './Icon'
 import { Confetti } from './Story'
-import { activeOf, Confirm, facing, gameOf, hasScore, indexOf, isDrawn, nameOf, names, Notice, peopleOf, redraw, sentence, side, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { activeOf, altOf, Confirm, facing, gameOf, hasScore, indexOf, isDrawn, judgeOf, nameOf, names, peopleOf, redraw, reviewNote, sentence, side, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 /** Todos los partidos. Se toca uno y se abre su hoja. */
 export function Matches({ s, edit, save, go, mine }: Props) {
@@ -39,8 +39,9 @@ export function Matches({ s, edit, save, go, mine }: Props) {
 
 function Ticket({ s, m, mine, open }: { s: Snapshot; m: Match; mine: string; open: () => void }) {
   const g = gameOf(s, m), done = isPlayed(m), four = needsTeams(m)
-  const won = (a: boolean) => done && (a ? m.score_a! > m.score_b! : m.score_b! > m.score_a!)
-  const lost = (a: boolean) => done && won(!a)
+  const fight = inDispute(m)
+  const won = (a: boolean) => settled(m) && (a ? m.score_a! > m.score_b! : m.score_b! > m.score_a!)
+  const lost = (a: boolean) => won(!a)
   const team = (ids: string[], a: boolean) => (
     <span className={`team${lost(a) ? ' lost' : ''}`}>
       <span className="faces">{ids.map((id, i) => <Face key={id} index={indexOf(s, id)} size={ids.length > 1 ? 38 : 50} crown={won(a) && !i} mood={lost(a) ? 'sad' : 'happy'} />)}</span>
@@ -48,10 +49,11 @@ function Ticket({ s, m, mine, open }: { s: Snapshot; m: Match; mine: string; ope
     </span>
   )
   return (
-    <button className={`ticket ${tint(s, g)}${done ? ' over' : ''}${mine && peopleOf(m).includes(mine) ? ' own' : ''}`} onClick={open} aria-label={`${g.name}: ${done ? sentence(s, m) : four ? names(peopleOf(m).map(id => nameOf(s, id))) : `${side(s, m.side_a)} contra ${side(s, m.side_b)}`}`}>
+    <button className={`ticket ${tint(s, g)}${done ? ' over' : ''}${mine && peopleOf(m).includes(mine) ? ' own' : ''}`} onClick={open} aria-label={`${g.name}: ${fight ? reviewNote(s, m) : done ? sentence(s, m) : four ? names(peopleOf(m).map(id => nameOf(s, id))) : `${side(s, m.side_a)} contra ${side(s, m.side_b)}`}`}>
       <span className="game"><Icon name={gameIcon(g)} size={20} />{g.name}</span>
       {four ? <span className="four-up">{peopleOf(m).map(id => <span key={id}><Face index={indexOf(s, id)} size={42} /><b>{nameOf(s, id)}</b></span>)}</span>
-        : <span className="teams">{team(m.side_a, true)}<b className="vs">{done ? hasScore(m) ? `${m.score_a}-${m.score_b}` : m.score_a === m.score_b ? 'empate' : 'vs' : 'vs'}</b>{team(m.side_b, false)}</span>}
+        : <span className="teams">{team(m.side_a, true)}<b className="vs">{settled(m) ? hasScore(m) ? `${m.score_a}-${m.score_b}` : m.score_a === m.score_b ? 'empate' : 'vs' : 'vs'}</b>{team(m.side_b, false)}</span>}
+      {(fight || (done && m.review === 'pending')) && <small className={fight ? 'flag fight' : 'flag'}>{fight ? `No coinciden: define ${judgeOf(s, m)}` : 'A confirmar'}</small>}
     </button>
   )
 }
@@ -63,13 +65,21 @@ export function MatchSheet(props: Props & { id: string }) {
   const [fixing, setFixing] = useState(false)
   const [fresh, setFresh] = useState(false) // recién cargado desde acá: se festeja
   if (!m || !g) return <div className="play tint-0"><h2>Ese partido ya no está</h2><p>Se sorteó de nuevo. Fijate cuál quedó.</p><button className="primary" onClick={() => go('partidos')}>Ver los partidos</button></div>
+  const open = !s.tournament.closed_at, plays = sideOf(m, mine)
   // El dueño carga todo; el resto, solo los partidos que juega con su cuenta.
-  const canEdit = !s.tournament.closed_at && (edit || (!!mine && peopleOf(m).includes(mine)))
+  const canEdit = open && (edit || !!plays)
+  // Lo cambia el lado que lo cargó mientras nadie contestó. Ya definido, solo quien organiza.
+  const waiting = m.review === 'pending' && plays
+  const canFix = open && (waiting ? plays === sideOf(m, m.loaded_by) : edit)
+  const ask = open ? askOf(m, mine, edit) : null
   const head = <p className="game"><Icon name={gameIcon(g)} size={24} />{g.name}</p>
+  const done = () => { setFixing(false); setFresh(true) }
 
-  if (isPlayed(m) && !fixing) {
+  if (inDispute(m)) return <Dispute key={m.referee} {...props} m={m} head={head} decide={ask === 'decide'} onDone={done} />
+  if (ask === 'confirm' && !fixing) return <Answer {...props} m={m} head={head} onDone={done} onDifferent={() => setFixing(true)} />
+  if (isPlayed(m) && !(fixing && (canFix || ask))) {
     const draw = m.score_a === m.score_b, winners = m.score_a! > m.score_b! ? m.side_a : m.side_b
-    const next = fresh && mine ? nextFor(s, mine) : null
+    const next = fresh && mine ? nextFor(s, mine) : null, note = reviewNote(s, m)
     return (
       <div className={`play ${tint(s, g)}`}>
         {fresh && !draw && <Confetti />}
@@ -77,8 +87,9 @@ export function MatchSheet(props: Props & { id: string }) {
         <h2>{draw ? '¡Empate!' : `¡${winners.length > 1 ? 'Ganaron' : 'Ganó'} ${side(s, winners)}!`}</h2>
         <div className="faces win">{(draw ? peopleOf(m) : winners).map((x, i) => <Face key={x} index={indexOf(s, x)} size={draw || winners.length > 1 ? 92 : 140} crown={!draw && !i} />)}</div>
         <p className="ask">{sentence(s, m)}</p>
+        {note && <p>{note}</p>}
         {next ? <button className="primary" onClick={() => go('partido/' + next.match.id)}>Seguir: {gameOf(s, next.match).name} {facing(s, next.match, mine)}</button> : fresh && <button className="primary" onClick={back}>Listo</button>}
-        {canEdit && <div className="row center">
+        {canFix && <div className="row center">
           {undo?.match === m.id && <button className="link" onClick={() => { setFresh(false); save(undo.run, 'Deshecho') }}>Deshacer</button>}
           <button className="link" onClick={() => setFixing(true)}>Corregir</button>
         </div>}
@@ -88,9 +99,65 @@ export function MatchSheet(props: Props & { id: string }) {
   if (needsTeams(m)) return <DrawTeams {...props} m={m} canEdit={canEdit} />
   return (
     <>
-      <Score key={String(fixing)} m={m} s={s} canEdit={canEdit} edit={edit} save={save} onDone={() => { setFixing(false); setFresh(true) }} />
-      {fixing && <div className="row under-play"><button className="grow" onClick={() => setFixing(false)}>Cancelar</button>{edit && <Confirm onConfirm={async () => { if (await saveScore(s, m, null, null, save, edit)) setFixing(false) }}>Borrar resultado</Confirm>}</div>}
+      <Score key={String(fixing)} m={m} s={s} canEdit={canEdit} title={ask ? '¿Cómo salió, entonces?' : ''} save={save} onDone={done} />
+      {fixing && <div className="row under-play"><button className="grow" onClick={() => setFixing(false)}>Cancelar</button>{canFix && <Confirm onConfirm={async () => { if (await saveScore(m, null, null, save)) setFixing(false) }}>Borrar resultado</Confirm>}</div>}
     </>
+  )
+}
+
+type Step = Props & { m: Match; head: ReactNode; onDone: () => void }
+
+/** El otro lado cargó el resultado: alcanza con decir que sí. */
+function Answer({ s, m, head, save, onDone, onDifferent }: Step & { onDifferent: () => void }) {
+  const [busy, once] = useOnce()
+  const draw = m.score_a === m.score_b, winners = m.score_a! > m.score_b! ? m.side_a : m.side_b
+  const yes = () => once(async () => { if (await save(() => rpc('confirm_result', { p_match: m.id, p_a: m.score_a, p_b: m.score_b }), '')) onDone() })
+  return (
+    <div className={`play ${tint(s, gameOf(s, m))}`}>
+      {head}
+      <h2>¿Fue así?</h2>
+      <div className="faces">{(draw ? peopleOf(m) : winners).map((x, i) => <Face key={x} index={indexOf(s, x)} size={draw || winners.length > 1 ? 84 : 120} crown={!draw && !i} />)}</div>
+      <p className="ask">{sentence(s, m)}</p>
+      <p>Lo cargó {nameOf(s, m.loaded_by ?? '')}.</p>
+      <button className="primary" disabled={busy} onClick={yes}>Sí, fue así</button>
+      <button disabled={busy} onClick={onDifferent}>No, salió distinto</button>
+    </div>
+  )
+}
+
+const PATIENCE = 3 * 60e3 // igual que en pass_referee
+
+/** Los dos lados cargaron cosas distintas: elige el tercero; los que jugaron esperan o le dan la razón al otro. */
+function Dispute({ s, m, edit, mine, save, head, decide, onDone }: Step & { decide: boolean }) {
+  const [pick, setPick] = useState<Match | null>(null)
+  const [taking, setTaking] = useState(false)
+  const [busy, once] = useOnce()
+  const plays = sideOf(m, mine), other = altOf(m), open = !s.tournament.closed_at
+  const mineFirst = plays === sideOf(m, m.loaded_by), theirs = mineFirst ? other : m
+  const choosing = open && (decide || taking)
+  const act = (name: string, args: object, end?: () => void) => once(async () => { if (await save(() => rpc(name, { p_match: m.id, ...args }), '')) end?.() })
+  const version = (v: Match, by: string | null | undefined) => {
+    const body = <><b className="ask">{sentence(s, v)}</b><small>Según {nameOf(s, by ?? '')}</small></>
+    return choosing ? <button type="button" className="version" aria-pressed={!!pick && pick.score_a === v.score_a && pick.score_b === v.score_b} onClick={() => setPick(v)}>{body}</button> : <div className="version">{body}</div>
+  }
+  const late = m.referee && Date.now() - Date.parse(m.review_at ?? '') > PATIENCE
+  return (
+    <div className={`play ${tint(s, gameOf(s, m))}`}>
+      {head}
+      <h2>{choosing ? '¿Cómo salió?' : 'No coinciden'}</h2>
+      {decide && <p>No se ponen de acuerdo y te tocó definir a vos.</p>}
+      {version(m, m.loaded_by)}
+      {version(other, m.alt_by)}
+      {choosing ? <>
+        <button className="primary" disabled={busy || !pick} onClick={() => act('record_result', { p_a: pick!.score_a, p_b: pick!.score_b, p_fix: true }, onDone)}>{pick ? 'Fue así' : 'Tocá lo que pasó'}</button>
+        {decide && m.referee && <button className="link" disabled={busy} onClick={() => act('pass_referee', { p_from: m.referee })}>No lo vi, que decida otro</button>}
+      </> : <>
+        <p>Lo define {judgeOf(s, m)}. Hasta entonces no suma.</p>
+        {open && plays && <button disabled={busy} onClick={() => act('confirm_result', { p_a: theirs.score_a, p_b: theirs.score_b }, onDone)}>{(plays === 'a' ? m.side_b : m.side_a).length > 1 ? 'Tienen razón ellos' : `Tiene razón ${side(s, plays === 'a' ? m.side_b : m.side_a)}`}</button>}
+        {open && edit && !plays && <button onClick={() => setTaking(true)}>Definirlo yo</button>}
+        {open && late && (plays || edit) && <button className="link" disabled={busy} onClick={() => act('pass_referee', { p_from: m.referee })}>{judgeOf(s, m)} no contesta: que decida otro</button>}
+      </>}
+    </div>
   )
 }
 
@@ -112,7 +179,7 @@ function DrawTeams({ s, m, canEdit, save }: Props & { m: Match; canEdit: boolean
 }
 
 /** Carga de un partido: tocar al que ganó alcanza; el puntaje es opcional. */
-function Score({ m, s, canEdit, edit, save, onDone }: { m: Match; s: Snapshot; canEdit: boolean; edit: boolean; save: Save; onDone: () => void }) {
+function Score({ m, s, canEdit, title, save, onDone }: { m: Match; s: Snapshot; canEdit: boolean; title: string; save: Save; onDone: () => void }) {
   const game = gameOf(s, m)
   const [pick, setPick] = useState<'a' | 'b' | 'draw' | null>(null)
   const [detail, setDetail] = useState(hasScore(m))
@@ -121,7 +188,7 @@ function Score({ m, s, canEdit, edit, save, onDone }: { m: Match; s: Snapshot; c
   const [error, setError] = useState('')
   const [busy, once] = useOnce()
 
-  const write = (score_a: number, score_b: number) => once(async () => { if (await saveScore(s, m, score_a, score_b, save, edit)) onDone() })
+  const write = (score_a: number, score_b: number) => once(async () => { if (await saveScore(m, score_a, score_b, save)) onDone() })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!detail) return void (pick && write(pick === 'a' ? 1 : 0, pick === 'b' ? 1 : 0))
@@ -140,7 +207,7 @@ function Score({ m, s, canEdit, edit, save, onDone }: { m: Match; s: Snapshot; c
   return (
     <form className={`play ${tint(s, game)}`} onSubmit={submit}>
       <p className="game"><Icon name={gameIcon(game)} size={24} />{game.name}</p>
-      <h2>{!canEdit ? 'Todavía no se jugó' : detail ? '¿Cómo salieron?' : '¿Quién ganó?'}</h2>
+      <h2>{!canEdit ? 'Todavía no se jugó' : title || (detail ? '¿Cómo salieron?' : '¿Quién ganó?')}</h2>
       {game.note && <p>{game.note}</p>}
       <div className="versus">{player('a', m.side_a, a, setA)}<b className="vs" aria-hidden="true">vs</b>{player('b', m.side_b, b, setB)}</div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -153,19 +220,7 @@ function Score({ m, s, canEdit, edit, save, onDone }: { m: Match; s: Snapshot; c
   )
 }
 
-/** Guarda un resultado y comprueba que el partido siga existiendo: si se volvió a sortear, el cambio no toca nada. */
-async function writeScore(id: string, fields: Pick<Match, 'score_a' | 'score_b' | 'played_at'>) {
-  const { data, error } = await supabase.from('matches').update(fields).eq('id', id).select('id')
-  if (error) throw error
-  if (!data.length) throw new Notice('No se guardó: ese partido se volvió a sortear. Fijate cuál quedó.')
-}
-
-const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save, edit: boolean) => save(async () => {
-  // Quien no organiza pasa por la base, que comprueba que el partido sea suyo.
-  if (!edit) return rpc('record_result', { p_match: m.id, p_a: score_a, p_b: score_b, p_fix: isPlayed(m) })
-  // Corregir conserva la hora original: de ese orden salen los partidos sugeridos.
-  await writeScore(m.id, { score_a, score_b, played_at: score_a === null ? null : m.played_at ?? new Date().toISOString() })
-  if (s.tournament.tiebreak_winner) await run(supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id))
-}, score_a === null ? 'Resultado borrado' : '',
-  // Vuelve a como estaba antes de este cambio.
-  { match: m.id, run: () => !edit ? rpc('record_result', { p_match: m.id, p_a: m.score_a, p_b: m.score_b, p_fix: true }) : writeScore(m.id, { score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }) })
+/** La base decide qué significa según quién lo manda: cargarlo, contestar o corregir. */
+const saveScore = (m: Match, p_a: number | null, p_b: number | null, save: Save) => save(
+  () => rpc('record_result', { p_match: m.id, p_a, p_b, p_fix: isPlayed(m) }), p_a === null ? 'Resultado borrado' : '',
+  isPlayed(m) ? undefined : { match: m.id, run: () => rpc('record_result', { p_match: m.id, p_a: null, p_b: null, p_fix: true }) })

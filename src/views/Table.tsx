@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { run, supabase } from '../lib/db'
-import { isPlayed, outcome, ranking } from '../lib/rules'
+import { outcome, ranking, settled } from '../lib/rules'
 import { Face, type Mood } from './Face'
 import { Confetti } from './Story'
 import { Confirm, indexOf, num, publicLink, type Props } from './shared'
@@ -8,7 +8,7 @@ import { Confirm, indexOf, num, publicLink, type Props } from './shared'
 export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   // El porcentaje solo hace falta si se cerró con partidos sin jugar.
-  const closed = !!t.closed_at && s.matches.some(m => !isPlayed(m) && s.games.some(g => g.enabled && g.id === m.game_id))
+  const closed = !!t.closed_at && s.matches.some(m => !settled(m) && s.games.some(g => g.enabled && g.id === m.game_id))
   const rows = ranking(s, closed)
   const [challenge, setChallenge] = useState(t.tiebreak_challenge ?? '')
   const started = rows.some(r => r.played)
@@ -78,6 +78,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       <details>
         <summary>Cómo se puntúa</summary>
         <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego se juega una sola vez y da hasta 6 puntos. Si no da justo y te toca jugar dos partidos en uno, cada uno vale la mitad.</p>
+        <p>El resultado lo carga cualquiera de los que jugaron y lo confirma el otro lado. Si no coinciden, no suma hasta que lo defina alguien al azar que no jugó ese partido.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Si hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
       </details>

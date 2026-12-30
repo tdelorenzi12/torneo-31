@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { replacePending, run, supabase } from '../lib/db'
-import { isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
+import { inDispute, isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
@@ -220,12 +220,12 @@ function Closing({ s, save, go }: Props) {
   const t = s.tournament, now = outcome(s, false, null), result = outcome(s, true, null)
   const set = (f: object, done: string) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)), done)
   if (t.closed_at) return <div className="stack"><p>El torneo está cerrado. Para corregir algo o sumar otro juego, abrilo de nuevo.</p><Confirm onConfirm={() => set({ closed_at: null, tiebreak_winner: null }, 'Abierto de nuevo')}>Reabrir el torneo</Confirm></div>
-  const undrawn = result.kind === 'open' ? result.undrawn : []
+  const undrawn = result.kind === 'open' ? result.undrawn : [], disputes = s.matches.filter(inDispute).length
   return (
     <div className="stack">
       {undrawn.length ? <><p>Falta sortear: {undrawn.map(g => g.name).join(', ')}. Si no se van a jugar, quitalos.</p><button onClick={() => go('juegos')}>Ir a los juegos</button></>
         : result.kind === 'open' ? <p>Todavía no hay resultados cargados.</p>
-        : now.kind === 'open' && now.pending ? <p>Quedan {now.pending} partidos sin jugar. Si cerrás ahora no cuentan, y gana quien tenga el mejor rendimiento.</p>
+        : now.kind === 'open' && now.pending ? <p>Quedan {now.pending} partidos sin jugar{disputes > 0 && ` o sin definir (${disputes} en discusión)`}. Si cerrás ahora no cuentan, y gana quien tenga el mejor rendimiento.</p>
         : <p>¡Se jugó todo! Al cerrar se corona al campeón.</p>}
       <Confirm disabled={result.kind === 'open'} onConfirm={async () => { if (await set({ closed_at: new Date().toISOString() }, 'Torneo cerrado')) go('tabla') }}>Cerrar y coronar</Confirm>
     </div>
