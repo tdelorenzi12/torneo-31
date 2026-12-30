@@ -332,6 +332,15 @@ export function dayOf(s: Core, playerId: string): Match[] {
   return [...played, ...(next ? [next] : []), ...later]
 }
 
+/** Ya no falta que nadie lo confirme ni lo defina. */
+export const isFinal = (m: Match) => isPlayed(m) && m.review !== 'pending' && m.review !== 'disputed'
+
+/** Resultados que quedaron firmes, o se corrigieron, entre una lectura y la siguiente. Igual que announce_result en la base. */
+export const announced = (before: Match[], now: Match[]) => now.filter(m => {
+  const old = before.find(x => x.id === m.id)
+  return isFinal(m) && !(old && isFinal(old) && old.score_a === m.score_a && old.score_b === m.score_b)
+}).sort((a, b) => Date.parse(a.review_at ?? a.played_at ?? '') - Date.parse(b.review_at ?? b.played_at ?? ''))
+
 /** De qué lado juega una persona, o nulo si no juega ese partido. */
 export const sideOf = (m: Match, id: string | null | undefined) => id && m.side_a.includes(id) ? 'a' : id && m.side_b.includes(id) ? 'b' : null
 

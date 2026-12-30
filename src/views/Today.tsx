@@ -12,9 +12,9 @@ import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, na
 
 type All = Props & { join: () => void; album: Album | null }
 
-/** Hoy: arriba, lo único que hay que hacer ahora. Abajo, el día entero como un tablero. */
+/** Hoy: arriba, las últimas actividades. Después, lo único que hay que hacer ahora y el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Board {...props} /><Latest {...props} /></div>
+  return <div className="today"><Latest {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Board {...props} /></div>
 }
 
 function Card({ color = '', title, children, faces, action, onClick, small }: { color?: string; title: string; children?: ReactNode; faces?: ReactNode; action?: string; onClick?: () => void; small?: string }) {
@@ -153,11 +153,11 @@ function Board(props: All) {
   )
 }
 
-/** Avisos de quien organiza y resultados, del más nuevo al más viejo. */
+/** Actividades: resultados y avisos de quien organiza, de lo más nuevo a lo más viejo. Confirmar un resultado lo trae arriba. */
 function feed(s: Snapshot) {
   return [
     ...s.news.map(n => ({ id: n.id, at: n.created_at, text: n.body, own: true })),
-    ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.played_at ?? '', text: `${gameOf(s, m)?.name}: ${inDispute(m) ? reviewNote(s, m) : sentence(s, m)}`, own: false })),
+    ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.review_at ?? m.played_at ?? '', text: `${gameOf(s, m)?.name}: ${inDispute(m) ? reviewNote(s, m) : sentence(s, m)}${m.review === 'pending' ? ' (falta confirmar)' : ''}`, own: false })),
   ].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
 }
 const Time = ({ at }: { at: string }) => <small className="mute">{new Date(at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</small>
@@ -167,7 +167,8 @@ function Latest({ s, edit, go }: Props) {
   if (!items.length && !edit) return null
   return (
     <section className="card">
-      <h2>Lo último</h2>
+      <h2>Actividades</h2>
+      {!items.length && <p>Todavía no hay ninguna.</p>}
       {items.slice(0, 3).map(n => <div className="line row" key={n.id}><Time at={n.at} /><span className="grow">{n.text}</span></div>)}
       {(items.length > 3 || edit) && <button className="link" onClick={() => go('novedades')}>{edit ? 'Ver todo y publicar' : 'Ver todo'}</button>}
     </section>
@@ -184,8 +185,8 @@ export function News({ s, edit, save }: Props) {
   }
   return (
     <>
-      {edit && <form className="line row" onSubmit={publish}><input aria-label="Novedad" maxLength={200} value={body} onChange={e => setBody(e.target.value)} placeholder="Ej: arranca el FIFA" /><button className="primary" disabled={busy}>Publicar</button></form>}
-      {!items.length && <p>Sin novedades todavía.</p>}
+      {edit && <form className="line row" onSubmit={publish}><input aria-label="Actividad" maxLength={200} value={body} onChange={e => setBody(e.target.value)} placeholder="Ej: arranca el FIFA" /><button className="primary" disabled={busy}>Publicar</button></form>}
+      {!items.length && <p>Todavía no hay actividades.</p>}
       {items.map(n => (
         <div className="line row" key={n.id}>
           <Time at={n.at} /><span className="grow">{n.text}</span>
