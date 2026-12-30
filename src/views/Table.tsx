@@ -9,11 +9,11 @@ export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   // El porcentaje solo hace falta si se cerró con partidos sin jugar.
   const closed = !!t.closed_at && s.matches.some(m => !settled(m) && s.games.some(g => g.enabled && g.id === m.game_id))
-  const rows = ranking(s, closed)
+  const rows = ranking(s, closed, t.tiebreak_winner)
   const [challenge, setChallenge] = useState(t.tiebreak_challenge ?? '')
   const started = rows.some(r => r.played)
   const share = async () => {
-    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}. ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : num(r.points) + ' pts'}`), publicLink()].join('\n')
+    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}º ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : num(r.points) + ' pts'}`), publicLink()].join('\n')
     if (navigator.share) navigator.share({ text }).catch(() => {})
     else await save(() => navigator.clipboard.writeText(text), 'Copiado')
   }
@@ -51,10 +51,10 @@ export function Table({ s, edit, save, go, mine }: Props) {
       {podium.length > 0 && (
         <ol className="podium" aria-label="Podio">
           {podium.map((r, i) => (
-            <li key={r.player.id} className={`step step-${Math.min(r.pos, 3)} place-${i + 1}`}>
-              <Face index={indexOf(s, r.player.id)} size={i ? 72 : 92} crown={r.pos === 1 && result.kind !== 'champion'} />
+            <li key={r.player.id} className={`step step-${r.pos} place-${r.pos}`}>
+              <Face index={indexOf(s, r.player.id)} size={i ? 72 : 92} crown={r.pos === 1 && result.kind === 'open'} />
               <b>{r.player.name}</b>
-              <span className="block"><span className="pos">{r.pos}</span><span>{r.score}{!closed && ' pts'}</span><small>jugó {r.played} de {r.assigned}</small></span>
+              <span className="block"><span className="pos">{r.pos}º</span><span>{r.score}{!closed && ' pts'}</span><small>jugó {r.played} de {r.assigned}</small></span>
             </li>
           ))}
         </ol>
@@ -64,7 +64,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       <ol className="rank">
         {rest.map(r => (
           <li key={r.player.id} className={r.player.id === mine ? 'mine' : undefined}>
-            {started && <span className="pos">{r.pos}</span>}
+            {started && <span className="pos">{r.pos}º</span>}
             <Face index={indexOf(s, r.player.id)} mood={mood(r)} />
             <span className="grow">
               <span className="row"><b className="grow">{r.player.name}</b><b>{r.score}{!closed && ' pts'}</b></span>
@@ -80,7 +80,8 @@ export function Table({ s, edit, save, go, mine }: Props) {
         <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego se juega una sola vez y da hasta 6 puntos. Si no da justo y te toca jugar dos partidos en uno, cada uno vale la mitad.</p>
         <p>El resultado lo carga cualquiera de los que jugaron y lo confirma el otro lado. Si no coinciden, no suma hasta que lo defina alguien al azar que no jugó ese partido.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
-        <p>Si hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
+        <p>Con los mismos puntos, va más arriba quien jugó menos partidos. Si jugaron lo mismo, a quien le fue mejor en los partidos entre ellos. Si sigue igual, por orden alfabético.</p>
+        <p>Si al cerrar hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
       </details>
       {rows.length > 0 && <button onClick={share}>Compartir posiciones</button>}
       </div>

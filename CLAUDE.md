@@ -21,7 +21,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Los juegos son abiertos: se agregan durante el día, tantos como quieran.
 - Hay campeón solo cuando el organizador cierra el torneo, aunque ya se haya jugado todo. No se puede cerrar con juegos sin sortear.
 - Al cerrar gana el mejor rendimiento (logrados / posibles) entre quienes jugaron al menos la mitad de sus partidos.
-- Empate en la punta: el resto elige una prueba y el organizador carga quién ganó. Cambiar un resultado borra ese desempate.
+- En la tabla nadie comparte puesto. Con los mismos puntos va primero quien jugó menos, después a quien le fue mejor en los partidos entre los empatados y al final por apodo (`standings`). Eso ordena la tabla, no define al campeón.
+- Empate en la punta al cerrar: el resto elige una prueba y el organizador carga quién ganó. Cambiar un resultado borra ese desempate.
 - Quien se va queda afuera. Lo jugado se conserva y se sortea de nuevo solo lo pendiente.
 - Solo FIFA admite empates (editable por juego).
 - "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora. Propone lo que deja a menos gente mirando, y sortear los equipos (`teams_at`) cuenta como estar jugando: ese partido pasa al frente aunque no fuera el sugerido. Nada vence por tiempo: se puede parar horas y seguir.
