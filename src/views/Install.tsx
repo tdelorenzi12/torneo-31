@@ -47,7 +47,7 @@ export function Install({ name, used, skip }: { name?: string; used: boolean; sk
   if (state === 'instalada') return (
     <Page color="cover setup" title="¡Ya casi!">
       <p>Boni Day se está instalando. En unos segundos aparece su ícono en tu celular: <b>seguí desde ahí</b>.</p>
-      <div className="hello"><img className="app-icon" src="/icon-512.png" alt="El ícono de Boni Day" /></div>
+      <div className="hello"><img className="app-icon" src="/app-512.png" alt="El ícono de Boni Day" /></div>
     </Page>
   )
   const button = state === 'lista'
@@ -57,7 +57,7 @@ export function Install({ name, used, skip }: { name?: string; used: boolean; sk
     <Page color="cover setup" title="Instalá Boni Day" foot={<>{button}<p>¿Ya la instalaste? Abrila desde su ícono.</p>{stay}</>}>
       <p>{used ? 'Esa invitación ya se usó o no sirve. Si ya te sumaste, entrá desde la app con tu cuenta.'
         : name ? <><b>{name}</b>, esta es tu invitación. Instalá la app y entrá desde su ícono.</> : 'Se instala en un minuto y se usa desde su ícono.'}</p>
-      {byHand && state !== 'lista' ? <HomeSteps /> : <div className="hello"><img className="app-icon" src="/icon-512.png" alt="" /></div>}
+      {byHand && state !== 'lista' ? <HomeSteps /> : <div className="hello"><img className="app-icon" src="/app-512.png" alt="" /></div>}
     </Page>
   )
 }
