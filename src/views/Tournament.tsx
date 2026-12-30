@@ -18,6 +18,7 @@ import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
+import { Tour, tourSeen } from './Tour'
 import { Votes } from './Votes'
 import { Kickoff, notOpen, Waiting } from './Waiting'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
@@ -54,6 +55,7 @@ export function TournamentPage({ slug }: { slug: string }) {
   }, [])
   const [msg, setMsg] = useState('')
   const [undo, setUndo] = useState<Undo | null>(null)
+  const [touring, setTouring] = useState(false)
   useEffect(() => { if (s) document.title = s.tournament.name }, [s])
   useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) } }, [msg])
 
@@ -100,9 +102,9 @@ export function TournamentPage({ slug }: { slug: string }) {
   if (!s || (!ready && (!waited || notOpen(s)))) return <Splash offline={status === 'offline'} />
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
-      <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} />
+      <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} touring={touring} setTouring={setTouring} />
       <NewYear s={s} open={greet} onClose={() => setGreet(false)} />
-      {inside && <Results s={s} hold={!!msg} />}
+      {inside && <Results s={s} hold={!!msg || touring} />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
   )
@@ -153,7 +155,7 @@ function Results({ s, hold }: { s: Snapshot; hold: boolean }) {
   )
 }
 
-function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; ready: boolean; invite: string; offline: boolean }) {
+function Shell({ s, edit, email, ready, invite, save, undo, offline, touring, setTouring }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; ready: boolean; invite: string; offline: boolean; touring: boolean; setTouring: (on: boolean) => void }) {
   const { tab, over, go, back } = useRoute(parentOf)
   const mine = s.me && s.players.some(p => p.active && p.id === s.me) ? s.me : ''
   const props: Props = { s, edit, save, undo, go, back, mine, email }
@@ -182,18 +184,23 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   // Si alguien espera una respuesta, la hoja se abre sola, una vez por pedido y sin tapar otra cosa abierta. Después queda en Hoy.
   const shown = useRef(new Set<string>())
   const ask = s.tournament.closed_at ? undefined : asksFor(s, mine, edit)[0], asked = ask ? ask.id + ask.review_at : ''
-  const free = !(offer && !isGuest(s)) && !over && !alone && (entry === 'auto' || entry === 'closed')
+  // El recorrido sale solo la primera vez que se entra con el torneo empezado, sin tapar otra cosa. Hasta que termina no se abre nada más.
+  const calm = !(offer && !isGuest(s)) && !over && !alone && (entry === 'auto' || entry === 'closed')
+  const tour = touring || (calm && ready && !!mine && !notOpen(s) && !s.tournament.closed_at && !tourSeen(s)), free = calm && !tour
+  useEffect(() => { if (tour) setTouring(true) }, [tour, setTouring])
+  // El final lleva al sorteo contado. Termina recién con esa pantalla abierta: si no, en el medio se abriría sola la hoja de un partido.
+  useEffect(() => { if (over === 'grupos') setTouring(false) }, [over, setTouring])
   useEffect(() => {
     if (!ask || !free || shown.current.has(asked)) return
     shown.current.add(asked)
     go('partido/' + ask.id)
   }, [asked, free, go])
 
-  // Estaba en la sala de espera y el torneo empezó.
+  // Estaba en la sala de espera y el torneo empezó. Si nunca vio el recorrido, lo saluda el recorrido.
   const waiting = !edit && !isGuest(s) && notOpen(s)
   const [kickoff, setKickoff] = useState(false)
   const waited = useRef(false)
-  useEffect(() => { if (waiting) waited.current = true; else if (waited.current) { waited.current = false; if (s.tournament.opened_at) setKickoff(true) } }, [waiting])
+  useEffect(() => { if (waiting) waited.current = true; else if (waited.current) { waited.current = false; if (!s.tournament.opened_at) return; if (tourSeen(s)) setKickoff(true); else if (over) go('hoy') } }, [waiting])
 
   const [base, top] = layers(over)
   const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/'), picking = /^elegir(\/|$)/.test(base)
@@ -219,7 +226,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length
   return (
     <>
-      <div className="shell" inert={!!over}>
+      <div className="shell" inert={!!over || tour}>
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
@@ -236,7 +243,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
       {shots && <AlbumScreen key={base} {...props} album={album} only={base.slice(6)} above={above} covered={!!top} />}
       {picking && <PickPhotos key={base} s={s} album={album} only={base.slice(7)} back={back} />}
       {title && <Screen key={base} title={title} back={back}>
-        {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
+        {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} tour={() => { go('hoy'); setTouring(true) }} />
           : base === 'novedades' ? <News {...props} />
           : base === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
           : base === 'cuentas' ? <Money {...props} />
@@ -249,6 +256,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
       {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} />{ask?.id !== match && <MatchPhotos key={'fotos' + match} {...props} album={album} match={match} above={above} />}</Sheet>}
       {photo && <Viewer key={photo} {...props} album={album} id={photo} match={match} only={base.slice(6)} />}
       {top === 'camara' && mine && <Sheet label="Sumar una foto" onClose={back}><AddPhoto {...props} game={base.slice(6)} /></Sheet>}
+      {tour && <Tour s={s} mine={mine} go={go} away={!!over} done={() => setTouring(false)} />}
     </>
   )
 }

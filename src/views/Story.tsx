@@ -162,11 +162,13 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
   )
 }
 
+/** "Boni Day" va grande, y lo que siga en el nombre, abajo y más chico. */
+export const titleOf = (name: string) => name.match(/^(boni day)\s+(.+)$/i)?.slice(1) ?? [name, '']
+
 function Cover({ s, guest, games, join, enter }: { s: Snapshot; guest?: Player; games: number; join: () => void; enter: () => void }) {
   const t = s.tournament, inside = activeOf(s).filter(p => p.linked)
   const day = when(t.event_date)
-  // "Boni Day" va grande, y lo que siga en el nombre, abajo y más chico.
-  const [, big, rest] = t.name.match(/^(boni day)\s+(.+)$/i) ?? ['', t.name, '']
+  const [big, rest] = titleOf(t.name)
   return (
     <div className="story cover">
       <div className="story-body">
@@ -308,8 +310,8 @@ const Role = ({ edit }: { edit: boolean }) => (
 )
 
 /** Mi cuenta: lo que cada uno puede cambiar de sí mismo. */
-export function Profile(props: Props & { answerAgain: () => void; join: () => void }) {
-  const { s, edit, mine, email, save, answerAgain, join } = props
+export function Profile(props: Props & { answerAgain: () => void; join: () => void; /** Volver a ver el recorrido. Sin eso, todavía no se puede. */ tour?: () => void }) {
+  const { s, edit, mine, email, save, answerAgain, join, tour } = props
   const [name, setName] = useState<string | null>(null)
   const [photo, setPhoto] = useState('')
   const [picking, setPicking] = useState(false)
@@ -339,6 +341,7 @@ export function Profile(props: Props & { answerAgain: () => void; join: () => vo
         <button onClick={() => setName(me.name)}>Cambiar mi apodo<Icon name="more" size={18} /></button>
         <button onClick={() => setPicking(true)}>{me.photo_at ? 'Cambiar mi foto' : 'Ponerme una foto'}<Icon name="more" size={18} /></button>
         {surveyState(s) === 'open' && s.answered.includes(mine) && <button onClick={answerAgain}>Cambiar con quién quiero jugar<Icon name="more" size={18} /></button>}
+        {tour && <button onClick={tour}>Ver cómo se usa la app<Icon name="more" size={18} /></button>}
       </div>}
       <SignOut email={email} />
     </div>
