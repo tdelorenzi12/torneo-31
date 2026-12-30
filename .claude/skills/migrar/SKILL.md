@@ -18,6 +18,3 @@ La base real tiene el torneo real. Todo cambio va en un archivo nuevo de `supaba
 3. Comparar las filas con las de antes.
 4. Ver con qué número quedó registrada (`list_migrations`): la herramienta de Supabase pone la hora en que se aplicó. Renombrar el archivo del repo a ese número.
 5. Recién ahí publicar el sitio (`/publicar`).
-
-## Pendiente conocido
-La inicial figura en la base como `20261229213615` y en el repo como `20261229214000`. Hasta igualarlas, no usar `supabase db push`: intentaría aplicarla otra vez.
