@@ -12,8 +12,6 @@ export function Organize({ section, ...props }: Props & { section: string }) {
   const { s, go, save } = props, t = s.tournament
   if (section in SECTIONS) return (
     <>
-      <button className="link back" onClick={() => go('organizar')}>Volver a Organizar</button>
-      <h2 className="title">{SECTIONS[section]}</h2>
       {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'cuestionario' ? <SurveyAdmin {...props} /> : section === 'invitar' ? <Invite {...props} /> : <Closing {...props} />}
     </>
   )

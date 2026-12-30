@@ -296,6 +296,33 @@ export function nextFor(s: Core, playerId: string): { match: Match; now: boolean
   return later ? { match: later, now: false } : null
 }
 
+/** Todos los partidos de una persona, en el orden en que se cuentan: lo jugado, lo que le toca y lo que sigue. */
+export function dayOf(s: Core, playerId: string): Match[] {
+  const mine = counted(s).filter(m => [...m.side_a, ...m.side_b].includes(playerId))
+  const played = mine.filter(isPlayed).sort((a, b) => (a.played_at ?? '').localeCompare(b.played_at ?? '') || a.position - b.position)
+  const next = nextFor(s, playerId)?.match
+  // El orden de los juegos es el de la lista; `position` solo ordena dentro de cada juego.
+  const place = (m: Match) => s.games.findIndex(g => g.id === m.game_id) * 1000 + m.position
+  const later = mine.filter(m => !isPlayed(m) && m.id !== next?.id).sort((a, b) => place(a) - place(b))
+  return [...played, ...(next ? [next] : []), ...later]
+}
+
+/** Cómo le fue a una persona en un partido jugado. */
+export function resultFor(m: Match, playerId: string): 'won' | 'lost' | 'drawn' {
+  const diff = (m.score_a! - m.score_b!) * (m.side_a.includes(playerId) ? 1 : -1)
+  return diff > 0 ? 'won' : diff < 0 ? 'lost' : 'drawn'
+}
+
+/** La tabla con el puesto de cada uno; los empatados comparten número. */
+export function ranking(s: Core, closed = false): (Row & { pos: number })[] {
+  const rows = standings(s, closed)
+  let pos = 0
+  return rows.map((r, i) => {
+    if (!i || !sameRank(rows[i - 1], r, closed)) pos = i + 1
+    return { ...r, pos }
+  })
+}
+
 /** Lee un monto como se escribe acá: 15.000 son quince mil y la coma separa centavos. Null si no se entiende. */
 export function parseAmount(text: string): number | null {
   const t = text.replace(/[$\s]/g, '')

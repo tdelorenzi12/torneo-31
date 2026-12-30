@@ -20,7 +20,7 @@ export function Face({ index, size = 44, mood = 'happy', crown = false, photo }:
     : <rect x="4" y="4" width="68" height="68" rx={[26, 34, 14][shape]} />
   return (
     <svg className={`face${image && mood === 'sad' ? ' gray' : ''}`} width={size} height={(size * (76 - top)) / 76} viewBox={`0 ${top} 76 ${76 - top}`} aria-hidden="true">
-      {crown && <path d="M18 8l3-22 11 11 6-15 6 15 11-11 3 22z" fill="#ffd12e" />}
+      {crown && <path d="M18 8l3-22 11 11 6-15 6 15 11-11 3 22z" className="crown" />}
       {image ? <>
         <mask id={id}><g fill="#fff" stroke={shape > 2 ? '#fff' : 'none'}>{body}</g></mask>
         <g mask={`url(#${id})`}><image href={image} x="2" y="2" width="72" height="72" preserveAspectRatio="xMidYMid slice" /></g>

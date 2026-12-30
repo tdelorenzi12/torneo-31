@@ -54,24 +54,31 @@ export function useTournament(slug: string) {
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const latest = useRef(0)
-  const signedIn = useRef(false)
+  // Quién entró en este teléfono ('' es nadie) y para quién se leyó cada cosa: recién cuando coinciden se sabe qué mostrar.
+  const user = useRef('')
+  const [who, setWho] = useState<string | null>(null)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [ownerFor, setOwnerFor] = useState<string | null>(null)
   const askAgain = useRef(false)
 
   const checkOwner = useCallback(async () => {
-    if (!signedIn.current) { askAgain.current = false; return setIsOwner(false) }
+    const by = user.current
+    if (!by) { askAgain.current = false; setOwnerFor(''); return setIsOwner(false) }
     const { data, error } = await supabase.from('tournaments').select('id').eq('slug', slug).maybeSingle()
-    if (!signedIn.current) return
+    if (user.current !== by) return
+    setOwnerFor(by)
     // Sin respuesta no se sabe: queda como estaba y se vuelve a preguntar en la próxima actualización.
     askAgain.current = !!error
     if (!error) setIsOwner(!!data)
   }, [slug])
 
   const refresh = useCallback(async () => {
-    const turn = ++latest.current
+    const turn = ++latest.current, by = user.current
     const { data, error } = await supabase.rpc('get_tournament', { p_slug: slug })
     if (turn !== latest.current) return
     if (error) return setStatus('offline')
     setData(data as Snapshot | null)
+    setLoadedFor(by)
     setStatus(data ? 'ok' : 'missing')
     if (askAgain.current) checkOwner()
   }, [slug, checkOwner])
@@ -94,8 +101,9 @@ export function useTournament(slug: string) {
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      const changedUser = signedIn.current !== !!session
-      signedIn.current = !!session
+      const id = session?.user.id ?? '', changedUser = user.current !== id
+      user.current = id
+      setWho(id)
       setEmail(session?.user.email ?? '')
       // Al entrar o salir cambia qué jugador es, y eso viene con el torneo.
       setTimeout(() => { checkOwner(); if (changedUser) refresh() }, 0)
@@ -124,7 +132,8 @@ export function useTournament(slug: string) {
     await refresh()
   }, [refresh])
 
-  return { data, status, isOwner, email, photos, changed }
+  const ready = who !== null && loadedFor === who && ownerFor === who
+  return { data, status, isOwner, email, photos, changed, ready }
 }
 
 export type Mine = { admin: boolean; tournaments: { slug: string; name: string; event_date: string | null }[] }

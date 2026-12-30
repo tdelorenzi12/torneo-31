@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings, surveyState } from './rules'
+import { dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, ranking, resultFor, splitExpenses, standings, surveyState } from './rules'
 import type { Answers } from './rules'
 import type { Game, Match, Player, Snapshot } from './types'
 
@@ -287,5 +287,33 @@ describe('cuestionario', () => {
     expect(surveyState({ ...s, players: people(7) })).toBe('open')
     expect(surveyState({ ...s, matches: full(7).matches })).toBe('off')
     expect(surveyState({ ...s, tournament: { ...t, survey_done_at: 'x' }, matches: full(7).matches })).toBe('done')
+  })
+})
+
+describe('tu día', () => {
+  it('cuenta lo jugado en orden, después lo que toca y al final el resto', () => {
+    const s = full(7), id = 'p0'
+    const total = s.matches.filter(m => [...m.side_a, ...m.side_b].includes(id)).length
+    for (let i = 0; i <= total; i++) {
+      const day = dayOf(s, id), next = nextFor(s, id)?.match
+      expect(new Set(day.map(m => m.id)).size).toBe(total)
+      expect(day.map(isPlayed)).toEqual(Array.from({ length: total }, (_, k) => k < i))
+      expect(day[i]?.id).toBe(next?.id)
+      if (next) { play(next); next.played_at = `2026-12-31T20:0${i}:00Z` }
+    }
+  })
+  it('un juego que no cuenta no aparece', () => {
+    const s = full(7), games = s.games.map(g => ({ ...g, enabled: g.id !== 'fifa' }))
+    expect(dayOf({ ...s, games }, 'p0').some(m => m.game_id === 'fifa')).toBe(false)
+  })
+  it('el resultado se lee desde el lado de cada uno', () => {
+    const m = { ...full(4).matches[0], side_a: ['p0'], side_b: ['p1'], score_a: 2, score_b: 0 }
+    expect([resultFor(m, 'p0'), resultFor(m, 'p1'), resultFor({ ...m, score_b: 2 }, 'p1')]).toEqual(['won', 'lost', 'drawn'])
+  })
+  it('los empatados comparten puesto', () => {
+    const s = full(4)
+    s.matches = s.matches.filter(m => m.game_id === 'fifa')
+    s.matches.forEach(m => { [m.score_a, m.score_b] = [1, 0] })
+    expect(ranking(s).map(r => r.pos)).toEqual([1, 1, 3, 3])
   })
 })
