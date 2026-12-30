@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { drawPending, isPlayed, needsRedraw, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings } from './rules'
-import type { Game, Match, Player } from './types'
+import { drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings, surveyState } from './rules'
+import type { Game, Match, Player, Snapshot } from './types'
 
 let seed = 7
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -213,5 +213,55 @@ describe('cuentas', () => {
       expect(q.champion + q.others * (n - 1)).toBeGreaterThanOrEqual(123457)
     }
     expect(splitExpenses([], 8, 20)).toBeNull()
+  })
+})
+
+describe('cuestionario', () => {
+  const PAIR = game('ftenis', 2), SOLO = game('fifa', 1, true)
+  const vote = (o: Record<string, string[]>, g = PAIR) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { [g.id]: v }]))
+  const everyone = (n: number, g: Game) => vote(Object.fromEntries(people(n).map(p => {
+    const others = people(n).map(x => x.id).filter(id => id !== p.id).sort(() => rnd() - 0.5)
+    return [p.id, others.slice(0, Math.floor(rnd() * 3))]
+  })), g)
+  const share = (ms: { side_a: string[]; side_b: string[] }[], x: string, y: string) => ms.filter(m => [x, y].every(id => [...m.side_a, ...m.side_b].includes(id))).length
+
+  it('en parejas, quienes se eligieron comparten algún partido y todos juegan lo mismo que sin votos', () => {
+    for (let n = 4; n <= 12; n++) {
+      const a = everyone(n, PAIR)
+      a.p0 = { [PAIR.id]: ['p1'] }; a.p1 = { [PAIR.id]: ['p0'] }
+      const ps = people(n), ms = drawPending(PAIR, ps, [], rnd, a)!.map(m => ({ ...m, id: '', score_a: null, score_b: null, played_at: null }))
+      expect(ms.length).toBe(drawPending(PAIR, ps, [], rnd)!.length)
+      expect(valid(ms)).toBe(true)
+      expect(share(ms, 'p0', 'p1')).toBeGreaterThan(0)
+      const c = counts(ps, ms)
+      expect(Math.max(...c) - Math.min(...c)).toBeLessThanOrEqual(1)
+    }
+  })
+  it('con 7 en parejas, nadie comparte siempre partido con los mismos', () => {
+    const ps = people(7), ms = drawPending(PAIR, ps, [], rnd, everyone(7, PAIR))!
+    for (const x of ps) for (const y of ps) if (x.id < y.id) expect(share(ms, x.id, y.id)).toBeLessThanOrEqual(3)
+  })
+  it('los equipos se sortean solo en parejas y antes de jugar', () => {
+    const [two] = draw(PAIR, people(4)), [one] = draw(SOLO, people(4))
+    expect(needsTeams(two)).toBe(true)
+    expect(needsTeams({ ...two, teams_at: 'x' })).toBe(false)
+    expect(needsTeams({ ...two, score_a: 1, score_b: 0 })).toBe(false)
+    expect(needsTeams(one)).toBe(false)
+  })
+  it('uno contra uno da los duelos pedidos y no repite si hay otros', () => {
+    const a = vote({ p0: ['p3'], p3: ['p0'], p1: ['p5'], p5: ['p1'] }, SOLO), ps = people(7)
+    const ms = drawPending(SOLO, ps, [], rnd, a)!
+    const has = (x: string, y: string) => ms.filter(m => [...m.side_a, ...m.side_b].includes(x) && [...m.side_a, ...m.side_b].includes(y)).length
+    expect(has('p0', 'p3')).toBe(1)
+    expect(has('p1', 'p5')).toBe(1)
+    expect(ps.map(p => ms.filter(m => [...m.side_a, ...m.side_b].includes(p.id)).length)).toEqual(Array(7).fill(2))
+  })
+  it('avanza de sumarse a responder y a listo', () => {
+    const t = { survey_size: 7, survey_done_at: null, closed_at: null } as never as Snapshot['tournament']
+    const s = { tournament: t, games: GAMES, players: people(6), matches: [] as Match[], answered: [] }
+    expect(surveyState(s)).toBe('joining')
+    expect(surveyState({ ...s, players: people(7) })).toBe('open')
+    expect(surveyState({ ...s, matches: full(7).matches })).toBe('off')
+    expect(surveyState({ ...s, tournament: { ...t, survey_done_at: 'x' }, matches: full(7).matches })).toBe('done')
   })
 })

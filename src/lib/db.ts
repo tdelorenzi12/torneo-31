@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import type { NewMatch } from './rules'
-import type { Snapshot, Tournament } from './types'
+import type { Snapshot } from './types'
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 
@@ -12,6 +12,16 @@ export async function run(...ops: Result[]) {
     const { error } = await op
     if (error) throw new Error(error.message)
   }
+}
+
+/** Error con un texto propio para mostrar, en vez del aviso general de conexión. */
+export class Notice extends Error {}
+
+/** Llama a una función de la base. Los errores que ella misma lanza ya vienen escritos para mostrar. */
+export async function rpc(name: string, args: Record<string, unknown>) {
+  const { data, error } = await supabase.rpc(name, args)
+  if (error) throw error.code === 'P0001' ? new Notice(error.message) : new Error(error.message)
+  return data
 }
 
 const DEFAULT_GAMES = [
@@ -40,6 +50,8 @@ export function useTournament(slug: string) {
   const [data, setData] = useState<Snapshot | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading')
   const [isOwner, setIsOwner] = useState(false)
+  const [email, setEmail] = useState('')
+  const [photos, setPhotos] = useState<Record<string, string>>({})
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const latest = useRef(0)
   const signedIn = useRef(false)
@@ -81,9 +93,30 @@ export function useTournament(slug: string) {
   }, [slug, refresh])
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => { signedIn.current = !!session; setTimeout(checkOwner, 0) })
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      const changedUser = signedIn.current !== !!session
+      signedIn.current = !!session
+      setEmail(session?.user.email ?? '')
+      // Al entrar o salir cambia qué jugador es, y eso viene con el torneo.
+      setTimeout(() => { checkOwner(); if (changedUser) refresh() }, 0)
+    })
     return () => sub.subscription.unsubscribe()
-  }, [checkOwner])
+  }, [checkOwner, refresh])
+
+  // Las fotos se piden solo cuando alguna cambia.
+  const stamp = data?.players.map(p => p.photo_at ? p.id + p.photo_at : '').join() ?? ''
+  useEffect(() => {
+    if (!stamp.replace(/,/g, '')) return setPhotos({})
+    let current = true, retry: ReturnType<typeof setTimeout> | undefined
+    const load = async () => {
+      const { data, error } = await supabase.rpc('get_photos', { p_slug: slug })
+      if (!current) return
+      if (error) retry = setTimeout(load, 10000)
+      else setPhotos(data)
+    }
+    load()
+    return () => { current = false; clearTimeout(retry) }
+  }, [slug, stamp])
 
   /** Después de guardar: refresca acá y avisa a los demás. */
   const changed = useCallback(async () => {
@@ -91,11 +124,9 @@ export function useTournament(slug: string) {
     await refresh()
   }, [refresh])
 
-  return { data, status, isOwner, changed }
+  return { data, status, isOwner, email, photos, changed }
 }
 
-export async function myTournaments(): Promise<Tournament[]> {
-  const { data, error } = await supabase.from('tournaments').select('*').order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
-  return data
-}
+export type Mine = { admin: boolean; tournaments: { slug: string; name: string; event_date: string | null }[] }
+/** Los que organiza y donde juega. `admin`: puede crear torneos. */
+export const myTournaments = () => rpc('my_tournaments', {}) as Promise<Mine>

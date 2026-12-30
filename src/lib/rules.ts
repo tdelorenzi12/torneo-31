@@ -1,5 +1,5 @@
 // Reglas del torneo. Sin red ni React: todo se prueba en rules.test.ts.
-import type { Expense, Game, Match, Player, Snapshot } from './types'
+import type { Choices, Expense, Game, Match, Player, Snapshot } from './types'
 
 export const GAME_POINTS = 6 // lo máximo que da cada juego a cada persona
 export const isPlayed = (m: Match) => m.score_a !== null && m.score_b !== null
@@ -108,8 +108,9 @@ function shuffle<T>(xs: T[], rnd: () => number): T[] {
  * Todos quedan con la misma cantidad de partidos; si es imposible, algunos juegan de más
  * y cada partido les vale proporcionalmente menos.
  */
-export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random): NewMatch[] | null {
+export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random, answers: Answers = {}): NewMatch[] | null {
   const ids = players.filter(p => p.active).map(p => p.id)
+  const voted = hasVotes(game, answers)
   const size = game.team_size, need = size * 2, n = ids.length
   if (n < need) return null
 
@@ -151,6 +152,7 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
   for (const m of played) for (const k of pairKeys(m.side_a, m.side_b)) seen0.set(k, (seen0.get(k) ?? 0) + 1)
 
   const start = played.reduce((max, m) => Math.max(max, m.position + 1), 0)
+  if (voted) return drawVoted(game, left, seen0, start, rnd, answers)
   let best: NewMatch[] = [], bestCost = Infinity
   for (let attempt = 0; attempt < 200 && bestCost > 0; attempt++) {
     const rest = new Map(left), seen = new Map(seen0), out: NewMatch[] = []
@@ -173,6 +175,71 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
     if (cost < bestCost) { bestCost = cost; best = out }
   }
   return best
+}
+
+/**
+ * Sorteo con cuestionario: parte de uno al azar y va cambiando personas de lugar mientras mejore.
+ * Los cambios nunca tocan cuántos partidos juega cada uno.
+ */
+function drawVoted(game: Game, left: Map<string, number>, seen0: Map<string, number>, start: number, rnd: () => number, answers: Answers): NewMatch[] {
+  const size = game.team_size, need = size * 2
+  const key = (x: string, y: string) => [x, y].sort().join()
+  const costOf = (slots: string[]) => {
+    const seen = new Map(seen0)
+    let cost = 0
+    for (let i = 0; i < slots.length; i += need) {
+      const m = slots.slice(i, i + need)
+      cost += (need - new Set(m).size) * 1000 // nadie dos veces en el mismo partido
+      // En parejas cuenta quiénes comparten el partido: los equipos se sortean al jugarlo.
+      for (let x = 0; x < need; x++) for (let y = x + 1; y < need; y++) {
+        const k = 'r' + key(m[x], m[y]), n = seen.get(k) ?? 0
+        cost += n ? n * (size === 2 ? 3 : 12) : -affinity(game, answers, m[x], m[y]) / size // el pedido cuenta la primera vez
+        seen.set(k, n + 1)
+      }
+    }
+    return cost
+  }
+  let best: string[] = [], bestCost = Infinity
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const slots = shuffle([...left].flatMap(([id, n]) => Array<string>(n).fill(id)), rnd)
+    let cost = costOf(slots)
+    for (let better = true; better;) {
+      better = false
+      for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+        if (slots[i] === slots[j]) continue
+        [slots[i], slots[j]] = [slots[j], slots[i]]
+        const next = costOf(slots)
+        if (next < cost - 1e-9) { cost = next; better = true } else [slots[i], slots[j]] = [slots[j], slots[i]]
+      }
+    }
+    if (cost < bestCost) { bestCost = cost; best = slots }
+  }
+  const out: NewMatch[] = []
+  for (let i = 0; i < best.length; i += need) out.push({ game_id: game.id, side_a: best.slice(i, i + size), side_b: best.slice(i + size, i + need), position: 0 })
+  return shuffle(out, rnd).map((m, i) => ({ ...m, position: start + i }))
+}
+
+/** Respuestas del cuestionario por jugador. */
+export type Answers = Record<string, Choices>
+const chosen = (g: Game, answers: Answers, from: string) => answers[from]?.[g.id] ?? []
+export const hasVotes = (g: Game, answers: Answers) => Object.keys(answers).some(id => chosen(g, answers, id).length > 0)
+
+/** Cuánto quieren jugar juntos: 3 por primera opción, 2 por segunda, y 2 más si se eligieron los dos. */
+export function affinity(g: Game, answers: Answers, x: string, y: string): number {
+  const vote = (from: string, to: string) => [3, 2][chosen(g, answers, from).indexOf(to)] ?? 0
+  const a = vote(x, y), b = vote(y, x)
+  return a + b + (a && b ? 2 : 0)
+}
+
+/** En parejas, si todavía falta sortear quién juega con quién. */
+export const needsTeams = (m: Match) => m.side_a.length === 2 && !m.teams_at && !isPlayed(m)
+
+/** En qué anda el cuestionario. Si se sortea sin esperarlo, deja de existir. */
+export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matches' | 'games' | 'answered'>): 'joining' | 'open' | 'done' | 'off' {
+  const t = s.tournament
+  if (t.survey_done_at) return 'done'
+  if (t.closed_at || s.matches.length || !s.games.some(g => g.enabled)) return 'off'
+  return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
 }
 
 /** Juegos ya sorteados donde falta alguien activo o quedó pendiente alguien que se fue: hay que sortear de nuevo. */
