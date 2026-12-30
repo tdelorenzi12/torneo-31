@@ -5,7 +5,7 @@ import { installed, needsInstall, rememberTournament, stayInBrowser } from '../l
 import { keepPush, pushState } from '../lib/push'
 import { announced, asksFor, isPlayed } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
-import { Face, Photos } from './Face'
+import { Face, Medal, Photos } from './Face'
 import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
@@ -107,7 +107,8 @@ function Splash({ offline }: { offline: boolean }) {
   useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t) }, [])
   return (
     <div className="splash">
-      <Face index={0} size={120} crown />
+      <Medal size={240} />
+      <h1>Boni Day</h1>
       <p role="status">{offline ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : slow ? 'Está tardando más de lo normal. Puede ser la señal.' : 'Cargando el torneo…'}</p>
       {(offline || slow) && <button onClick={() => location.reload()}>Probar de nuevo</button>}
     </div>

@@ -136,8 +136,11 @@ test('quien ya tiene cuenta y abre con mala señal no queda afuera ni esperando 
   await page.unroute(/\/auth\/v1\/token/)
   await page.route(/\/auth\/v1\/token/, route => route.fulfill({ json: { access_token: 'a.b.c', refresh_token: 's', token_type: 'bearer', expires_in: 3600, expires_at: 1798750000, user: { id: 'u', email: 'ana@prueba.com' } }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
   await page.route(/get_tournament/, route => route.fulfill({ json: { ...torneo, me: torneo.players[0].id }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
-  for (let i = 0; i < 12; i++) await page.clock.runFor(10000)
-  await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
+  // De a poco: si el reloj simulado salta 10 segundos juntos, corta el pedido antes de que llegue la respuesta.
+  await expect(async () => {
+    await page.clock.runFor(3000)
+    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible({ timeout: 100 })
+  }).toPass({ intervals: [50], timeout: 20000 })
 })
 
 test('la entrada pide el mail', async ({ page }) => {

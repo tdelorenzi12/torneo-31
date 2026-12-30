@@ -51,6 +51,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 ## Diseño
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
 - La portada y las pantallas de instalar llevan de fondo la foto de Boni (`public/boni.webp`, componente `Boni`): sin la otra persona que salía y con los bordes ya transparentes. No se le cambian la cara, el cuerpo ni el gesto. Es pública, como el ícono.
+- El logo de la app es `Medal` (`src/img/medalla.webp`): Boni asomado de un círculo amarillo, elegido por el dueño. Va al cargar, en la lista de torneos y en `Locked`. El personaje con corona es solo de los jugadores. La vista previa del link es `public/vista-previa.jpg`; si cambia la imagen, cambiarle el nombre, porque WhatsApp guarda la vieja.
 - Los textos no nombran marcas ni modelos de celular. Los pasos que necesita solo un tipo de teléfono se muestran solo ahí, hablando de "este celular".
 - La app lleva de la mano: `Welcome` abre sola lo que falta (`missingStep`) y Hoy muestra un solo próximo paso. Antes de sumar un botón a una sección, pensar si no es un paso de Hoy.
 - Actividades (resultados y avisos del organizador) va arriba de todo en Hoy, antes del próximo paso: lo pidió el dueño. Muestra tres y el resto se abre aparte.
