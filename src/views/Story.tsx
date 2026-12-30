@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { rpc, supabase } from '../lib/db'
-import { hasVotes, surveyState } from '../lib/rules'
+import { hasVotes, isGuest, surveyState } from '../lib/rules'
 import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
 import { Face, Medal } from './Face'
@@ -50,7 +50,7 @@ const noPhoto = (s: Snapshot) => 'sinfoto:' + s.tournament.slug
 
 /** Qué le falta a quien mira para estar adentro. Vacío si no le falta nada. */
 export function missingStep({ s, mine, email }: Pick<Props, 's' | 'mine' | 'email'>): '' | 'entrar' | 'sumarse' | 'foto' | 'preguntas' {
-  if (s.invited) return email ? 'sumarse' : 'entrar'
+  if (isGuest(s)) return email ? 'sumarse' : 'entrar'
   if (s.tournament.closed_at) return ''
   if (!mine) return s.me ? '' : 'sumarse'
   if (!s.players.find(p => p.id === mine)?.photo_at && !recall(noPhoto(s))) return 'foto'
@@ -63,9 +63,9 @@ export const opensAlone = (p: Pick<Props, 's' | 'mine' | 'email' | 'edit'>) => !
 export function Welcome(props: Props & { ready: boolean; invite: string; redo?: boolean; done: () => void }) {
   const { s, email, mine, save, ready, invite, redo, done } = props
   const t = s.tournament, missing = missingStep(props)
-  // La invitación ya dice quién es. Solo quien organiza, que entra sin ella, elige de la lista.
+  // La invitación propia ya dice quién es. Con el link del grupo, o si es quien organiza, elige de la lista.
   const guest = s.players.find(p => p.id === s.invited)
-  const free = guest ? [] : activeOf(s).filter(p => !p.linked), room = activeOf(s).length < t.survey_size
+  const guess = s.group?.guess, free = guest ? [] : activeOf(s).filter(p => !p.linked).sort((a, b) => Number(b.id === guess) - Number(a.id === guess)), room = activeOf(s).length < t.survey_size
   const [account, setAccount] = useState<'' | 'up' | 'in'>('')
   const [who, setWho] = useState<Player | 'new' | null>(guest ?? null)
   const [photo, setPhoto] = useState('')
@@ -81,6 +81,8 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
 
   const games = s.games.filter(g => g.enabled)
   const claiming = free.length > 0 && !mine
+  // Mientras se sacaba la foto, otra persona pudo elegir el mismo nombre: vuelve a la lista.
+  const taken = !!s.group && !busy && !!who && who !== 'new' && !free.some(p => p.id === who.id)
   const steps = 3 + Number(claiming)
   if (!email) return account ? (
     <Page color="tint-0" step={[0, steps]} back={() => slide('back', () => setAccount(''))} title={account === 'up' ? 'Primero, tu cuenta' : 'Hola de nuevo'}>
@@ -111,11 +113,11 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
     </Page>
   )
   const pick = (p: Player) => slide('next', () => { setWho(p); setName(p.name) })
-  if (claiming && !who) return (
-    <Page color="tint-0" step={[1, steps]} close={done} title="¿Quién sos?">
-      <p>Ya anotaste a estas personas.</p>
-      <div className="who">{free.map(p => <button key={p.id} onClick={() => pick(p)}><Face index={indexOf(s, p.id)} size={56} />{p.name}</button>)}</div>
-      {room && <button className="link" onClick={() => slide('next', () => { setWho('new'); setName('') })}>No estoy en la lista</button>}
+  if (claiming && (!who || taken)) return (
+    <Page color="tint-0" step={[1, steps]} close={s.group ? undefined : done} title="¿Quién sos?">
+      <p>{taken ? 'Ese nombre lo acaba de elegir otra persona. ' : ''}{s.group ? 'Tocá tu nombre. Al sumarte queda para vos y nadie más lo puede elegir.' : 'Ya anotaste a estas personas.'}</p>
+      <div className="who">{free.map(p => <button key={p.id} onClick={() => pick(p)}><Face index={indexOf(s, p.id)} size={56} />{p.name}{p.id === guess && <small>¿Sos vos?</small>}</button>)}</div>
+      {room && !s.group && <button className="link" onClick={() => slide('next', () => { setWho('new'); setName('') })}>No estoy en la lista</button>}
       <SignOut email={email} />
     </Page>
   )
@@ -129,7 +131,7 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
       : slide('next', () => setPart('apodo'))
     const without = () => slide('next', () => { setPhoto(''); if (mine) { remember(noPhoto(s), '1'); setArrived(true) } else setPart('apodo') })
     return (
-      <Page color="tint-3" step={[at + 1, steps]} back={!mine && claiming ? () => slide('back', () => setWho(null)) : undefined} close={guest ? undefined : done} title={photo ? '¡Quedaste bárbaro!' : 'Poné la cara'}
+      <Page color="tint-3" step={[at + 1, steps]} back={!mine && claiming ? () => slide('back', () => setWho(null)) : undefined} close={isGuest(s) ? undefined : done} title={photo ? '¡Quedaste bárbaro!' : 'Poné la cara'}
         foot={<PhotoButtons photo={photo} setPhoto={setPhoto} busy={busy} use={use}>{!photo && <button className="link" onClick={without}>Prefiero este personaje</button>}</PhotoButtons>}>
         <p>{photo ? 'Así te van a ver en la tabla y en cada partido.' : 'Va a ser tu ficha en todo el torneo. La ven solo los del torneo.'}</p>
         <div className="hello"><Face key={photo} index={index} size={220} photo={photo || undefined} /></div>

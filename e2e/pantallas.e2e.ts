@@ -99,6 +99,33 @@ test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => 
   await expect(page.getByRole('button', { name: /crear cuenta/ })).toHaveCount(0)
 })
 
+test('con el link del grupo cada uno elige su nombre entre los que faltan', async ({ page }) => {
+  const [ana, beto, maxi, dani] = torneo.players
+  const answer = { ...torneo, matches: [], tournament: { ...torneo.tournament, opened_at: null }, group: { guess: dani.id }, players: [{ ...ana, linked: true }, beto, maxi, dani] }
+  await page.addInitScript(preludio({ nombre: '' }, 'sb-base-auth-token'))
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, *' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (route.request().url().includes('/rpc/join_tournament')) return route.fulfill({ status: 400, json: { code: 'P0001', message: 'Ese nombre ya lo tomó otra persona. Elegí el tuyo.' }, headers: cors })
+    return route.fulfill({ json: respuesta({ nombre: '', datos: answer }, route.request().url()), headers: cors })
+  })
+  await page.routeWebSocket(/base\.invalid/, () => {})
+  await page.goto(`${link}#i=${code}`)
+  await expect(page.getByRole('heading', { name: '¿Quién sos?' })).toBeVisible()
+  await expect(page.locator('.who button')).toHaveText(['Dani¿Sos vos?', 'Beto', 'Maximiliano Fernández'])
+  await expect(page.getByRole('button', { name: /No estoy|Cerrar/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Beto' }).click()
+  await page.getByRole('button', { name: 'Prefiero este personaje' }).click()
+  await expect(page.getByLabel(/Tu apodo/)).toHaveValue('Beto')
+  // Otra persona eligió Beto justo antes: se avisa y se vuelve a la lista.
+  answer.players = [{ ...ana, linked: true }, { ...beto, linked: true }, maxi, dani]
+  const asked = page.waitForRequest(r => r.url().includes('/rpc/join_tournament'))
+  await page.getByRole('button', { name: 'Sumarme' }).click()
+  expect((await asked).postDataJSON()).toMatchObject({ p_player: beto.id, p_invite: code })
+  await expect(page.getByText('lo acaba de elegir otra persona')).toBeVisible()
+  await expect(page.locator('.who button')).toHaveCount(2)
+})
+
 test('la invitación saluda a su dueño y deja crear la cuenta', async ({ page }) => {
   await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
   await fromIcon(page)

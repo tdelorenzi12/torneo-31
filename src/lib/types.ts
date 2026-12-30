@@ -49,6 +49,8 @@ export type Snapshot = {
   me: string | null
   /** De quién es la invitación con la que se está mirando, si todavía no se sumó. */
   invited?: string | null
+  /** Se está mirando con el link del grupo, sin haberse sumado. `guess`: a qué jugador se parece el mail. */
+  group?: { guess: string | null } | null
   /** Ya hay partidos sorteados, aunque todavía no se muestren. */
   drawn?: boolean
   /** Cambia cuando se suma o se borra una foto de la galería. Vacío si no se puede ver. */

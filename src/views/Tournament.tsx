@@ -4,7 +4,7 @@ import { SPLASH_MS } from '../lib/config'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
-import { announced, asksFor, isPlayed } from '../lib/rules'
+import { announced, asksFor, isGuest, isPlayed } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, Medal, Photos } from './Face'
 import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
@@ -34,7 +34,7 @@ export function TournamentPage({ slug }: { slug: string }) {
   const [invite] = useState(inviteInUrl)
   const { data: s, status, isOwner, email, photos, changed, ready } = useTournament(slug, invite)
   // Queda en la dirección hasta sumarse, por si se recarga a mitad de camino. Después ya no sirve.
-  const inside = !!s && !s.invited
+  const inside = !!s && !isGuest(s)
   const [install, setInstall] = useState(needsInstall)
   useEffect(() => { if (invite) rememberTournament(slug, invite) }, [slug, invite])
   useEffect(() => { if (inside) rememberTournament(slug) }, [slug, inside])
@@ -180,7 +180,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   // Si alguien espera una respuesta, la hoja se abre sola, una vez por pedido y sin tapar otra cosa abierta. Después queda en Hoy.
   const shown = useRef(new Set<string>())
   const ask = s.tournament.closed_at ? undefined : asksFor(s, mine, edit)[0], asked = ask ? ask.id + ask.review_at : ''
-  const free = !(offer && !s.invited) && !over && !alone && (entry === 'auto' || entry === 'closed')
+  const free = !(offer && !isGuest(s)) && !over && !alone && (entry === 'auto' || entry === 'closed')
   useEffect(() => {
     if (!ask || !free || shown.current.has(asked)) return
     shown.current.add(asked)
@@ -188,7 +188,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   }, [asked, free, go])
 
   // Estaba en la sala de espera y el torneo empezó.
-  const waiting = !edit && !s.invited && notOpen(s)
+  const waiting = !edit && !isGuest(s) && notOpen(s)
   const [kickoff, setKickoff] = useState(false)
   const waited = useRef(false)
   useEffect(() => { if (waiting) waited.current = true; else if (waited.current) { waited.current = false; if (s.tournament.opened_at) setKickoff(true) } }, [waiting])
@@ -203,7 +203,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   useEffect(() => { if (lost) go('hoy') }, [lost, go])
 
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
-  if (offer && ready && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
+  if (offer && ready && !isGuest(s)) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (waiting) return <>
     <div inert={base === 'perfil'}><Waiting {...props} join={join} offline={offline} /></div>
