@@ -11,16 +11,18 @@ for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async
   await page.addInitScript(preludio(e, 'sb-base-auth-token'))
   let cortado = false
   await page.route(url => url.hostname !== 'localhost', route => {
-    if (cortado) return route.abort()
+    if (cortado || e.nombre === 'cargando sin señal') return route.abort()
+    if (e.nombre === 'cargando') return // no contesta nunca
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
     if (route.request().url().includes('/storage/v1/object/fotos/') && route.request().method() === 'GET') return route.fulfill({ path: 'public/app-512.png', headers: cors })
     return route.fulfill(route.request().method() === 'OPTIONS' ? { status: 204, headers: cors } : { json: respuesta(e, route.request().url()), headers: cors })
   })
   await page.routeWebSocket(/base\.invalid/, () => {})
   await page.goto(direccion(e))
-  await page.locator('#root :is(h1, h2, .tens)').first().waitFor()
+  await page.locator(e.nombre.startsWith('cargando') ? '.splash h1' : '#root :is(h1, h2, .tens):not(.splash *)').first().waitFor()
   await expect(page.getByText('Entrando…')).toHaveCount(0)
   await page.waitForTimeout(150)
+  if (e.nombre === 'cargando sin señal') await page.getByText('Probar de nuevo').waitFor()
   if (e.nombre === 'sin conexión') {
     cortado = true
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))

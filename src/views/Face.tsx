@@ -1,4 +1,8 @@
 import { createContext, useContext, useId } from 'react'
+import medalla from '../img/medalla.webp'
+
+/** El logo de la app: Boni asomado de un círculo amarillo. */
+export const Medal = ({ size }: { size: number }) => <img className="medal" src={medalla} width={size} height={size * 17 / 14} alt="" />
 
 // Personajes de los jugadores: forma y color salen del orden en que se cargaron. Con selfie, la foto va dentro de esa forma.
 const COLORS = ['#22c7a9', '#ff5c8a', '#ff9d2e', '#4aa8ff', '#b6e34b', '#c98b5e', '#ff8ad0', '#ff7a59', '#9ad9ff', '#c9a6ff', '#7ee0a1', '#f4b183']
