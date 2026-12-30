@@ -11,16 +11,17 @@ const TABS = [['tabla', 'Tabla'], ['partidos', 'Partidos'], ['cuentas', 'Cuentas
 export function TournamentPage({ slug }: { slug: string }) {
   const { data: s, status, isOwner, changed } = useTournament(slug)
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'tabla')
-  const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null)
-  const setMsg = (text: string, undo?: () => Promise<unknown>) => setToast({ text, undo })
+  const [msg, setMsg] = useState('')
+  // Lo último que se puede deshacer. Va fijo en Partidos, no en el aviso: un botón flotante tapa a otros.
+  const [undo, setUndo] = useState<{ text: string; run: () => Promise<unknown> } | null>(null)
   // Quién mira: queda guardado solo en este teléfono.
   const [me, setMeState] = useState(() => { try { return localStorage.getItem('yo:' + slug) ?? '' } catch { return '' } })
   const setMe = (id: string) => { setMeState(id); try { localStorage.setItem('yo:' + slug, id) } catch { /* navegación privada */ } }
   useEffect(() => { if (s) document.title = s.tournament.name }, [s])
-  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 4000); return () => clearTimeout(t) } }, [toast])
+  useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) } }, [msg])
 
-  const save: Save = async (action, done = 'Guardado', undo) => {
-    try { await action(); await changed(); setMsg(done, undo); return true }
+  const save: Save = async (action, done = 'Guardado', back) => {
+    try { await action(); await changed(); setMsg(done); setUndo(back ? { text: done, run: back } : null); return true }
     catch { setMsg('No se pudo guardar. Revisá la conexión y probá de nuevo.'); return false }
   }
   const go = (t: string) => { setTab(t); history.replaceState(null, '', '#' + t); scrollTo(0, 0) }
@@ -53,13 +54,13 @@ export function TournamentPage({ slug }: { slug: string }) {
       <main>
         <section className="table"><Table {...props} /></section>
         <section className="detail sheet">
-          {(current === 'partidos' || current === 'tabla') && <Matches {...props} />}
+          {(current === 'partidos' || current === 'tabla') && <Matches {...props} undo={undo} />}
           {current === 'novedades' && <NewsView {...props} />}
           {current === 'cuentas' && <Expenses {...props} />}
           {organizing && <Organize {...props} section={current} />}
         </section>
       </main>
-      {toast && <div className="toast" role="status">{toast.text}{toast.undo && <button onClick={() => save(toast.undo!, 'Deshecho')}>Deshacer</button>}</div>}
+      {msg && <div className="toast" role="status">{msg}</div>}
     </div>
   )
 }
@@ -181,7 +182,7 @@ function Table(props: Props) {
   )
 }
 
-function Matches({ s, edit, save, go, me }: Props) {
+function Matches({ s, edit, save, go, me, undo }: Props & { undo: { text: string; run: () => Promise<unknown> } | null }) {
   const games = s.games.filter(g => g.enabled)
   const [pick, setPick] = useState('ahora')
   const game = games.find(g => g.id === pick)
@@ -220,6 +221,7 @@ function Matches({ s, edit, save, go, me }: Props) {
       {game && !list.length && <div className="stack"><p>Todavía no se sorteó {game.name}.</p>
         {canEdit && (enough(game) ? <button className="primary" onClick={() => draw(game)}>Sortear {game.name}</button> : <p>Hacen falta al menos {game.team_size * 2} jugadores.</p>)}</div>}
       {pick !== 'nuevo' && main && <PlayCard key={main.id} m={main} s={s} game={gameOf(main)} canEdit={canEdit} save={save} />}
+      {canEdit && undo && <div className="undo row"><span className="grow">{undo.text}</span><button onClick={() => save(undo.run, 'Deshecho')}>Deshacer</button></div>}
       {pick !== 'nuevo' && pending.length > 1 && <h2>{game || mine ? `Siguen (${pending.length - 1})` : 'También pueden jugar'}</h2>}
       {pick !== 'nuevo' && pending.filter(m => m !== main).map(m => (
         <button key={m.id} className={`next ${tint(s, gameOf(m))}`} onClick={() => { setOpenId(m.id); scrollTo({ top: 0, behavior: 'smooth' }) }}>
