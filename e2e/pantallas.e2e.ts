@@ -55,7 +55,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   // Cuentas se abre solo desde Inicio, con el saldo a la vista, y no es una sección.
   await nav.getByRole('button', { name: 'Inicio' }).click()
   await expect(nav.getByRole('button', { name: 'Cuentas' })).toHaveCount(0)
-  await page.getByRole('region', { name: 'Inicio', exact: true }).getByRole('button', { name: 'Cuentas beta Debés $10.000' }).click()
+  await page.getByRole('region', { name: 'Inicio', exact: true }).getByRole('button', { name: 'Cuentas Debés $10.000' }).click()
   await expect(page.getByText('Le tenés que pagar a Beto')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar el descuento del campeón' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Volver' }).click()
@@ -508,7 +508,7 @@ test('cargar un gasto, que no se repita y anotar un pago', async ({ page }) => {
   })
   await page.goto(link + '#cuentas')
   await page.getByRole('button', { name: 'Cerrar' }).click({ timeout: 2000 }).catch(() => {})
-  if (!page.url().endsWith('#cuentas')) await page.getByRole('button', { name: 'Cuentas beta' }).click()
+  if (!page.url().endsWith('#cuentas')) await page.getByRole('button', { name: /^Cuentas/ }).click()
   await expect(page.getByText('$10.000').first()).toBeVisible()
 
   await page.getByRole('button', { name: '+ Cargar un gasto' }).click()
@@ -547,6 +547,25 @@ test('cargar un gasto, que no se repita y anotar un pago', async ({ page }) => {
   await expect(page.getByText('te pagó').first()).toBeVisible()
   expect(sent[4].p_kind).toBe('payment')
 })
+
+for (const [caso, quien, mio, puede] of [['el que cargó uno mismo', 'jugador', true, true], ['el que cargó otro, aunque lo haya pagado uno', 'jugador', false, false], ['cualquiera, si organiza', 'dueño', false, true]] as const)
+  test('cambiar o borrar un gasto: ' + caso, async ({ page }) => {
+    const base = escenas.find(e => e.nombre === 'gasto: por partes')!, datos = structuredClone(base.datos) as typeof torneo
+    const x = datos.expenses.find(x => base.hash!.endsWith(x.id))!, yo = datos.me as unknown as string, otro = datos.players.find(p => p.id !== yo)!.id
+    Object.assign(x, mio ? { created_by: yo, paid_by: otro } : { created_by: otro, paid_by: yo })
+    const e = { ...base, datos, quien }, headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    await page.addInitScript(preludio(e, 'sb-base-auth-token'))
+    await page.routeWebSocket(/base\.invalid/, () => {})
+    await page.route(url => url.hostname !== 'localhost', route => route.fulfill(route.request().method() === 'OPTIONS' ? { status: 204, headers } : { json: respuesta(e, route.request().url()), headers }))
+    await page.goto(direccion(e))
+    await expect(page.getByText('A cada uno le toca')).toBeVisible()
+    await expect(page.getByText('Solo lo puede cambiar o borrar quien lo cargó')).toHaveCount(puede ? 0 : 1)
+    await expect(page.getByRole('button', { name: 'Cambiar', exact: true })).toHaveCount(puede ? 1 : 0)
+    await expect(page.getByRole('button', { name: 'Borrar este gasto' })).toHaveCount(puede ? 1 : 0)
+    // Tampoco entrando directo a la pantalla de cambiarlo.
+    await page.goto(direccion(e) + '/cambiar')
+    await expect(page.getByLabel('¿Cuánto salió?')).toHaveCount(puede ? 1 : 0)
+  })
 
 /** Una base que guarda votos y propuestas, para dos celulares a la vez. */
 function votacion() {

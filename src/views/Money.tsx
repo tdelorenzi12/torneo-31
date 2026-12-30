@@ -10,7 +10,7 @@ export const championOf = (s: Snapshot) => { const r = outcome(s, !!s.tournament
 const shareOf = (s: Snapshot, x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>) => owed(x, championOf(s), Number(s.tournament.discount))
 /** El que cobra, en un pago. */
 const payee = (x: Expense) => Object.keys(x.shares)[0]
-const canTouch = (s: Snapshot, edit: boolean, x: Expense) => edit || (!!s.me && (x.created_by === s.me || x.paid_by === s.me || (x.kind === 'payment' && payee(x) === s.me)))
+const canTouch = (s: Snapshot, edit: boolean, x: Expense) => edit || (!!s.me && x.created_by === s.me)
 const when = (at: string) => new Date(at).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const who = (s: Snapshot, id: string) => id === s.me ? 'Vos' : nameOf(s, id)
 const paidLine = (s: Snapshot, x: Expense) => x.paid_by === s.me ? 'Pagaste vos' : `Pagó ${nameOf(s, x.paid_by)}`
@@ -118,7 +118,7 @@ export function ExpenseDetail({ s, edit, save, go, back, id }: Props & { id: str
       {canTouch(s, edit, x) ? <>
         {!pay && <button className="primary" onClick={() => go(`gasto/${x.id}/cambiar`)}>Cambiar</button>}
         <Confirm onConfirm={async () => { if (await save(() => rpc('delete_expense', { p_id: x.id }), 'Borrado')) back() }}>{pay ? 'Borrar este pago' : 'Borrar este gasto'}</Confirm>
-      </> : <p className="mute">Lo pueden cambiar quien lo cargó, quien pagó o quien organiza.</p>}
+      </> : <p className="mute">Solo lo puede {pay ? 'borrar quien lo anotó' : 'cambiar o borrar quien lo cargó'}, o quien organiza.</p>}
     </div>
   )
 }
@@ -131,6 +131,7 @@ const whole = (text: string) => Math.round(parseAmount(text) ?? 0)
 /** Cargar un gasto, o cambiar uno. Arranca con lo más común: pagaste vos y se divide entre todos por igual. */
 export function ExpenseForm(props: Props & { id?: string }) {
   const [old] = useState(() => props.s.expenses.find(x => x.id === props.id))
+  if (old && !canTouch(props.s, props.edit, old)) return <p>Este gasto lo puede cambiar solo quien lo cargó o quien organiza.</p>
   return props.id && !old ? <Gone /> : <Fields {...props} old={old} />
 }
 

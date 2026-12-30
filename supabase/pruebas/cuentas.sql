@@ -53,14 +53,20 @@ begin
   assert pg_temp.guarda(30, 'X', 10, 3, 'equal', jsonb_build_object(pg_temp.c(1), 2)) like 'Revisá%' and pg_temp.guarda(30, 'X', 10, 3, 'parts', jsonb_build_object(pg_temp.c(1), 0)) like 'Revisá%', 'partes raras';
   assert pg_temp.guarda(30, ' ', 10, 3, 'equal', pg_temp.entre(1)) like 'Poné%', 'sin nombre';
 
-  -- Cambiar: quien lo cargó, quien pagó o quien organiza, y sin pisar a otro.
+  -- Cambiar y borrar: solo quien lo cargó o quien organiza, y sin pisar a otro.
   assert pg_temp.guarda(20, 'Pizza', 1, 3, 'equal', pg_temp.entre(1), now()) like 'Lo puede cambiar%', 'un tercero, no';
   assert pg_temp.da(format('select public.delete_expense(%L)', pg_temp.c(20))) like 'Lo puede borrar%', 'ni lo borra';
   perform pg_temp.soy_c(2);
   visto := (public.get_tournament(s) -> 'expenses' -> 0 ->> 'updated_at')::timestamptz;
-  assert pg_temp.guarda(20, 'Pizzas', 12000, 2, 'equal', pg_temp.entre(1, 2), visto) = 'guardado', 'quien pagó lo cambia';
+  assert pg_temp.guarda(20, 'Pizza', 1, 2, 'equal', pg_temp.entre(1), visto) like 'Lo puede cambiar%', 'haberlo pagado no alcanza para cambiarlo';
+  assert pg_temp.da(format('select public.delete_expense(%L)', pg_temp.c(20))) like 'Lo puede borrar%', 'ni para borrarlo';
+  perform pg_temp.soy_c(1);
+  assert pg_temp.guarda(20, 'Pizzas', 11000, 2, 'equal', pg_temp.entre(1, 2, 3), visto) = 'guardado', 'quien lo cargó lo cambia';
+  perform pg_temp.soy_c(0);
+  visto := (public.get_tournament(s) -> 'expenses' -> 0 ->> 'updated_at')::timestamptz;
+  assert pg_temp.guarda(20, 'Pizzas', 12000, 2, 'equal', pg_temp.entre(1, 2), visto) = 'guardado', 'quien organiza cambia cualquiera';
   x := public.get_tournament(s) -> 'expenses' -> 0;
-  assert (x ->> 'amount')::numeric = 12000 and x -> 'shares' = pg_temp.entre(1, 2) and x ->> 'updated_by' = pg_temp.c(2)::text, 'queda lo nuevo';
+  assert (x ->> 'amount')::numeric = 12000 and x -> 'shares' = pg_temp.entre(1, 2) and x ->> 'updated_by' = pg_temp.c(0)::text and x ->> 'created_by' = pg_temp.c(1)::text, 'queda lo nuevo, y sigue siendo de quien lo cargó';
   perform pg_temp.soy_c(1);
   assert pg_temp.guarda(20, 'Pizza', 1, 2, 'equal', pg_temp.entre(1), visto) like 'Alguien cambió%', 'con una versión vieja, no pisa';
   assert pg_temp.guarda(31, 'Pizza', 1, 2, 'equal', pg_temp.entre(1), visto) = 'Ese gasto ya se borró.', 'ni revive uno borrado';
@@ -75,8 +81,12 @@ begin
   assert (select array_agg(p.user_id) from public.push_sends d join public.push_notices a on a.id = d.notice_id join public.push_phones p on p.id = d.phone_id where p.tournament_id = t and a.hash = 'cuentas') = array[pg_temp.c(2)], 'un solo aviso, a quien cobró';
   assert (select title from public.push_notices where hash = 'cuentas') = 'Te pagaron $6.000', 'con el monto';
   perform pg_temp.soy_c(2);
+  assert pg_temp.da(format('select public.delete_expense(%L)', pg_temp.c(40))) like 'Lo puede borrar%', 'quien cobró no borra lo que anotó el otro';
+  perform pg_temp.soy_c(1);
   perform public.delete_expense(pg_temp.c(40));
   perform public.delete_expense(pg_temp.c(40));
+  assert pg_temp.guarda(24, 'Vasos', 700, 1, 'equal', pg_temp.entre(1, 2)) = 'guardado', 'carga otro';
+  perform public.delete_expense(pg_temp.c(24));
 
   -- Nadie escribe por afuera de las funciones, ni se borra a quien está en una cuenta.
   assert pg_temp.da(format('insert into public.expense_shares values (%L, %L, %L, 1)', pg_temp.c(20), t, pg_temp.c(3))) like 'permission denied%', 'las partes no se tocan';
