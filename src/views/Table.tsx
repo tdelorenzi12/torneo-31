@@ -3,7 +3,7 @@ import { run, supabase } from '../lib/db'
 import { outcome, ranking, settled } from '../lib/rules'
 import { Face, type Mood } from './Face'
 import { Confetti } from './Story'
-import { Confirm, indexOf, num, publicLink, type Props } from './shared'
+import { Confirm, indexOf, num, publicLink, Share, type Props } from './shared'
 
 export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
@@ -82,7 +82,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Si hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
       </details>
-      {rows.length > 0 && <button onClick={share}>Compartir posiciones</button>}
+      {rows.length > 0 && <Share label="Compartir las posiciones" onClick={share} />}
       </div>
     </>
   )

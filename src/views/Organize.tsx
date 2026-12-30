@@ -4,7 +4,7 @@ import { inDispute, isPlayed, needsRedraw, outcome, surveyState } from '../lib/r
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
-import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', cuestionario: 'Cuestionario', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
 
@@ -223,12 +223,12 @@ function Invite({ s, save, go }: Props) {
   }
   return (
     <div className="stack">
-      <p>Solo entra quien tiene su invitación. Mandale a cada uno la suya: le hace instalar la app en su celular, sirve una sola vez, y nadie más puede ver el torneo.</p>
+      <p className="with-icon">Solo entra quien tiene su invitación. Mandale a cada uno la suya con <Icon name="compartir" size={20} />: le hace instalar la app en su celular, sirve una sola vez, y nadie más puede ver el torneo.</p>
       {failed && <p className="error" role="status">No se pudieron cargar las invitaciones. Volvemos a probar solos.</p>}
       {active.map(p => (
         <div className="line row" key={p.id}>
           <Face index={indexOf(s, p.id)} size={40} /><span className="grow">{p.name}</span>
-          {p.linked ? <small>Ya entró</small> : <button className="primary" disabled={!codes[p.id]} aria-label={`Invitar a ${p.name}`} onClick={() => send(p)}>Invitar</button>}
+          {p.linked ? <small>Ya entró</small> : <Share primary label={`Compartir la invitación de ${p.name}`} disabled={!codes[p.id]} onClick={() => send(p)} />}
         </div>
       ))}
       {!active.length && <button className="primary" onClick={() => go('jugadores')}>Anotar a los jugadores</button>}

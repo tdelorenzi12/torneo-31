@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Notice, replacePending, rpc, run } from '../lib/db'
 import { drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
+import { Icon } from './Icon'
 
 /** Último resultado que se puede deshacer, y cómo. */
 export type Undo = { match: string; run: () => Promise<unknown> }
@@ -93,6 +94,11 @@ export const publicLink = () => (location.hostname.endsWith('.vercel.app') ? 'ht
 /** Todavía se espera el cuestionario: sortear ahora lo dejaría sin efecto. */
 export const surveyPending = (s: Snapshot) => ['joining', 'open'].includes(surveyState(s))
 export const isDrawn = (s: Snapshot, g: Game) => s.matches.some(m => m.game_id === g.id)
+
+/** Compartir o guardar con el menú del celular: siempre el ícono solo. `label` lo dice el lector de pantalla. */
+export const Share = ({ label, onClick, disabled, primary }: { label: string; onClick: () => void; disabled?: boolean; primary?: boolean }) => (
+  <button type="button" className={`round share${primary ? ' primary' : ''}`} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon name="compartir" size={26} /></button>
+)
 
 /** Botón que pide un segundo toque para acciones que no se deshacen solas. */
 export function Confirm({ children, onConfirm, disabled }: { children: ReactNode; onConfirm: () => void; disabled?: boolean }) {
