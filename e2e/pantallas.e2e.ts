@@ -70,6 +70,7 @@ test('la invitación saluda a su dueño y deja crear la cuenta', async ({ page }
   await page.goto(`${link}#i=${code}`)
   expect((await asked).postDataJSON().p_invite).toBe(code)
   await expect(page.getByText('Esta invitación es para Beto')).toBeVisible()
+  expect(await page.locator('.boni').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(0)
   expect(page.url()).toContain('#i=' + code)
   await page.getByRole('button', { name: 'Sumarme' }).click()
   await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toBeVisible()

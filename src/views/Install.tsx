@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { insideOtherApp, install, installed, inviteIn, isApple, useInstall } from '../lib/install'
-import { Face } from './Face'
 import { Icon } from './Icon'
-import { Page } from './Story'
+import { Boni, Page } from './Story'
 
 /** Los pasos a mano, los únicos que hay en los celulares que no dejan instalar con un botón. */
 export const HomeSteps = () => isApple() ? (
@@ -32,7 +31,7 @@ export function Install({ name, used, skip }: { name?: string; used: boolean; sk
     const copy = () => navigator.clipboard.writeText(location.href).then(() => setCopied('si'), () => setCopied('no'))
     const outside = `intent://${location.host}${location.pathname}${location.hash}#Intent;scheme=https;end`
     return (
-      <Page color="cover setup" title="Abrilo en tu navegador" foot={<>
+      <Page color="cover setup" hero={<Boni />} title="Abrilo en tu navegador" foot={<>
         {!isApple() && <a className="pick primary" href={outside}>Abrir en el navegador</a>}
         <button className={isApple() ? 'primary' : ''} onClick={copy}>{copied === 'si' ? '¡Link copiado!' : 'Copiar el link'}</button>
         {stay}
@@ -40,12 +39,11 @@ export function Install({ name, used, skip }: { name?: string; used: boolean; sk
         <p>Desde acá no se puede instalar Boni Day.</p>
         <p>Tocá los tres puntitos y elegí <b>abrir en el navegador</b>. Si no está, copiá el link y pegalo en el navegador de siempre.</p>
         {copied === 'no' && <p role="alert">No se pudo copiar. Mantené apretado el link en el mensaje y elegí Copiar.</p>}
-        <div className="hello"><Face index={0} size={170} crown /></div>
       </Page>
     )
   }
   if (state === 'instalada') return (
-    <Page color="cover setup" title="¡Ya casi!">
+    <Page color="cover setup" hero={<Boni />} title="¡Ya casi!">
       <p>Boni Day se está instalando. En unos segundos aparece su ícono en tu celular: <b>seguí desde ahí</b>.</p>
       <div className="hello"><img className="app-icon" src="/app-512.png" alt="El ícono de Boni Day" /></div>
     </Page>
@@ -54,10 +52,10 @@ export function Install({ name, used, skip }: { name?: string; used: boolean; sk
     ? <button className="primary" onClick={() => install().catch(() => {}).then(() => setByHand(true))}>Instalar</button>
     : !byHand && <button className="primary" onClick={() => setByHand(true)}>Instalar</button>
   return (
-    <Page color="cover setup" title="Instalá Boni Day" foot={<>{button}<p>¿Ya la instalaste? Abrila desde su ícono.</p>{stay}</>}>
+    <Page color="cover setup" hero={<Boni />} title="Instalá Boni Day" foot={<>{button}<p>¿Ya la instalaste? Abrila desde su ícono.</p>{stay}</>}>
       <p>{used ? 'Esa invitación ya se usó o no sirve. Si ya te sumaste, entrá desde la app con tu cuenta.'
         : name ? <><b>{name}</b>, esta es tu invitación. Instalá la app y entrá desde su ícono.</> : 'Se instala en un minuto y se usa desde su ícono.'}</p>
-      {byHand && state !== 'lista' ? <HomeSteps /> : <div className="hello"><img className="app-icon" src="/app-512.png" alt="" /></div>}
+      {byHand && state !== 'lista' && <HomeSteps />}
     </Page>
   )
 }
