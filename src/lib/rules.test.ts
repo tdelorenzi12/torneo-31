@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings, surveyState } from './rules'
+import { drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings, surveyState } from './rules'
+import type { Answers } from './rules'
 import type { Game, Match, Player, Snapshot } from './types'
 
 let seed = 7
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const game = (id: string, team_size: 1 | 2, allow_draw = false): Game =>
-  ({ id, name: id, team_size, allow_draw, rounds: 2, enabled: true, note: '', position: 0 })
+  ({ id, name: id, team_size, allow_draw, rounds: 1, enabled: true, note: '', position: 0 })
 const GAMES = [game('fifa', 1, true), game('ping', 1), game('ftenis', 2), game('metegol', 2), game('jueguitos', 1)]
 const people = (n: number): Player[] => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'J' + i, active: true }))
 let uid = 0
@@ -27,12 +28,35 @@ const counts = (ps: Player[], ms: Match[]) => ps.map(p => ms.filter(m => [...m.s
 const valid = (ms: Match[]) => ms.every(m => new Set([...m.side_a, ...m.side_b]).size === m.side_a.length * 2)
 
 describe('sorteo', () => {
-  it('de 4 a 16 jugadores, todos juegan la misma cantidad y nadie se repite en un partido', () => {
+  it('de 4 a 16 jugadores, cada uno juega una vez y solo repiten los que faltan para completar', () => {
     for (let n = 4; n <= 16; n++) for (const g of GAMES) for (let i = 0; i < 5; i++) {
       const ps = people(n), ms = draw(g, ps)
-      expect(new Set(counts(ps, ms)).size).toBe(1)
+      const need = g.team_size * 2, c = counts(ps, ms)
+      expect(ms.length).toBe(Math.ceil(n / need))
+      expect(Math.min(...c)).toBe(1)
+      expect(Math.max(...c)).toBe(n % need ? 2 : 1)
       expect(valid(ms)).toBe(true)
     }
+  })
+  it('con 7, el partido de más le toca a alguien distinto en cada juego y nadie repite rival', () => {
+    for (let i = 0; i < 50; i++) for (const votes of [{}, { p0: { fifa: ['p1'], ping: ['p1'] } }] as Answers[]) {
+      const ps = people(7), games = GAMES.slice(0, 4), all = drawGames(games, ps, [], rnd, votes) as Match[]
+      const twice = games.map(g => { const c = counts(ps, all.filter(m => m.game_id === g.id)); return c.indexOf(2) })
+      expect(all.length).toBe(4 + 4 + 2 + 2)
+      expect(new Set(twice).size).toBe(4)
+      for (const g of games.filter(g => g.team_size === 1)) {
+        const duels = all.filter(m => m.game_id === g.id).map(m => [...m.side_a, ...m.side_b].sort().join())
+        expect(new Set(duels).size).toBe(duels.length)
+      }
+    }
+  })
+  it('sortear de nuevo un juego no toca los demás ni lo jugado', () => {
+    const s = full(7), done = s.matches.find(m => m.game_id === 'fifa')!
+    play(done)
+    const next = drawGames([GAMES[0]], s.players, s.matches.filter(m => m === done || m.game_id !== 'fifa'), rnd) as Match[]
+    expect(next.every(m => m.game_id === 'fifa')).toBe(true)
+    expect(next.length).toBe(3)
+    expect(Math.min(...counts(s.players, [done, ...next]))).toBe(1)
   })
   it('avisa si faltan jugadores', () => {
     expect(drawPending(GAMES[2], people(3), [], rnd)).toBeNull()
@@ -46,7 +70,7 @@ describe('sorteo', () => {
       const next = draw(g, now, done), all = [...done, ...next]
       expect(valid(next)).toBe(true)
       const c = counts(now.filter(p => p.active), all)
-      expect(Math.min(...c)).toBeGreaterThanOrEqual(2)
+      expect(Math.min(...c)).toBeGreaterThanOrEqual(1)
       expect(next.some(m => [...m.side_a, ...m.side_b].some(id => !now.find(p => p.id === id)!.active))).toBe(false)
     }
   })
@@ -126,7 +150,7 @@ describe('campeón', () => {
 })
 
 describe('puntos', () => {
-  it('ganar todo da 6 puntos por juego, también con más partidos por persona', () => {
+  it('ganar todo da 6 puntos por juego, también si en alguno juega dos partidos', () => {
     for (const n of [8, 9]) {
       const s = full(n)
       s.matches.forEach(m => ([m.score_a, m.score_b] = m.side_a.includes('p0') ? [1, 0] : [0, 1]))
@@ -254,7 +278,7 @@ describe('cuestionario', () => {
     const has = (x: string, y: string) => ms.filter(m => [...m.side_a, ...m.side_b].includes(x) && [...m.side_a, ...m.side_b].includes(y)).length
     expect(has('p0', 'p3')).toBe(1)
     expect(has('p1', 'p5')).toBe(1)
-    expect(ps.map(p => ms.filter(m => [...m.side_a, ...m.side_b].includes(p.id)).length)).toEqual(Array(7).fill(2))
+    expect(ps.map(p => ms.filter(m => [...m.side_a, ...m.side_b].includes(p.id)).length).sort()).toEqual([1, 1, 1, 1, 1, 1, 2])
   })
   it('avanza de sumarse a responder y a listo', () => {
     const t = { survey_size: 7, survey_done_at: null, closed_at: null } as never as Snapshot['tournament']
