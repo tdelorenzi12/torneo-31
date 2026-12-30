@@ -1,0 +1,19 @@
+---
+name: probar
+description: Probar Boni Day sin tocar el torneo real. Usar antes de un pull request, al cambiar pantallas, reglas o base, o cuando pidan QA.
+---
+# Probar
+
+Nunca contra la base real: ahí está el torneo de verdad.
+
+| Cambió | Correr |
+| --- | --- |
+| `src/lib/rules.ts` | `npm test`, con una prueba nueva para la regla |
+| Pantallas o estilos | `npm run test:pantallas` y mirar una captura a 390 px de ancho |
+| `supabase/migrations/` | `npm run test:migraciones` |
+| Cualquier cosa | `npm test && npm run build` |
+
+- `test:pantallas` abre la app en un teléfono simulado, con un torneo inventado (`e2e/torneo.ts`) en lugar de Supabase. Si cambia lo que devuelve `get_tournament`, actualizar ese archivo.
+- Si falta el navegador: `npx playwright install chromium`. En las sesiones de Claude en la nube ya está: usar `CHROMIUM=/opt/pw-browsers/chromium npm run test:pantallas`.
+- `test:migraciones` necesita un Postgres local vacío. Usa `PGHOST`, `PGUSER` y `PGPASSWORD`, y se niega a correr si no es local.
+- No cubren: teléfonos reales, el registro real de Supabase ni cargar resultados desde la pantalla. Eso se prueba a mano y se dice qué quedó sin probar.

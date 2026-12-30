@@ -43,3 +43,9 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers` no tiene políticas a propósito.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
+
+## Cómo se trabaja
+- Una rama por cambio y un pull request a `main`. Mergear, migrar la base y publicar los decide el dueño.
+- Antes de cambiar la base, `/migrar`. Para publicar, `/publicar`. Qué correr según lo que cambió, `/probar`.
+- `npm run dev` sin `.env.local` usa la base real: no cargar datos de prueba ahí.
+- Una dependencia, un hook o una skill se suma cuando resuelve un problema que ya apareció.
