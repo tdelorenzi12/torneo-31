@@ -3,7 +3,7 @@ import { replacePending, run } from '../lib/db'
 import { drawPending, isPlayed } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
-/** `undo` agrega un botón Deshacer al aviso. */
+/** `undo` permite deshacer la acción desde Partidos. */
 export type Save = (action: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => Promise<boolean>
 export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void; me: string; setMe: (id: string) => void }
 
