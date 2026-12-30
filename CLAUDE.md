@@ -48,6 +48,9 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - La app lleva de la mano: `Welcome` abre sola lo que falta (`missingStep`) y Hoy muestra un solo próximo paso. Antes de sumar un botón a una sección, pensar si no es un paso de Hoy.
 - Navegación como en el iPhone: cuatro secciones que se pasan deslizando (Hoy, Partidos, Tabla, Cuentas), iguales para todos; las pantallas entran desde la derecha y se vuelve con la flecha o el gesto; un partido se abre en una hoja que se cierra arrastrando. Lo de organizar va en su botón, nunca en la barra.
 - Las secciones reemplazan la dirección (`#tabla`); lo que se abre encima se apila en el historial. Siempre con `go` y `back`.
+- Ningún campo con letra de menos de 16 px: el iPhone agranda toda la página al tocarlo y en la app instalada queda así, cortada. Nada fijo debajo de la cámara ni de la barra del sistema: usar `--top`, `--bottom` y `--side`.
+- Lo que ocupa toda la pantalla (`.shell`, `.story`, `.screen`) lleva fondo propio: de ahí saca el iPhone el color de la barra de estado.
+- Una pantalla nueva se agrega a `e2e/escenas.ts`: `medidas.e2e.ts` la mide en 13 tamaños de celular.
 - En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
 - En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto, si ya vio el sorteo y a qué torneo volver. Ese último lleva la invitación solo hasta que se usa. Los permisos salen de `mine`, el jugador vinculado a la cuenta.

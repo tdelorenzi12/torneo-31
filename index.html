@@ -2,7 +2,7 @@
 <html lang="es-AR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#5a2fd6" />
     <meta name="robots" content="noindex" />
     <title>Boni Day</title>
@@ -17,7 +17,11 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Sin start_url, el ícono de iPhone y iPad guarda la dirección completa, con la invitación: ahí la app no comparte la memoria con el navegador.
          Los demás la exigen para instalar, y como sí la comparten, abren / y siguen desde donde estaban (install.ts). -->
-    <script>if (!/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').href = '/app.webmanifest'</script>
+    <script>
+      if (!/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').href = '/app.webmanifest'
+      // Segunda defensa contra el zoom del iPhone al tocar un campo. En los demás bloquearía agrandar con los dedos.
+      else document.querySelector('meta[name=viewport]').content += ', maximum-scale=1'
+    </script>
   </head>
   <body>
     <div id="root"></div>

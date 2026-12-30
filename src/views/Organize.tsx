@@ -82,7 +82,7 @@ function Players({ s, save, go }: Props) {
       {started.length > 0 && !closed && <p className="mute">Si alguien se suma o se va, lo jugado queda y se sortea de nuevo solo lo pendiente.</p>}
       {missing.length > 0 && !closed && <div className="stack"><p>Los partidos no están al día con los jugadores en {missing.map(g => g.name).join(', ')}.</p><button className="primary" disabled={busy} onClick={() => once(() => save(() => redraw(s, missing, s.players), 'Sorteado'))}>Sortear lo pendiente</button></div>}
       {s.players.map(p => (
-        <div className="line row" key={p.id}>
+        <div className="line row item" key={p.id}>
           <Face index={indexOf(s, p.id)} mood={p.active ? 'happy' : 'sad'} />
           <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}{p.linked && <small className="mute under">Con cuenta</small>}</span>
           {p.linked && !closed && <Confirm onConfirm={() => save(() => run(supabase.from('players').update({ user_id: null }).eq('id', p.id)), 'Listo: mandale su invitación nueva')}>Desvincular</Confirm>}
