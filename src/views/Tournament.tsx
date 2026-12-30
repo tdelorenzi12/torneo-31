@@ -10,7 +10,7 @@ import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from 
 import { Icon } from './Icon'
 import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
-import { Money, NewExpense, Split } from './Money'
+import { Discount, ExpenseDetail, ExpenseForm, Money, PaymentForm } from './Money'
 import { layers, Pager, Screen, Sheet, slide, useRoute } from './Nav'
 import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
@@ -21,10 +21,10 @@ import { Kickoff, notOpen, Waiting } from './Waiting'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over === 'espera' ? 'comienzo' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over === 'espera' ? 'comienzo' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : /^gasto\/.+\/cambiar$/.test(over) ? over.slice(0, -8) : /^(gasto|pago|reparto)(\/|$)/.test(over) ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
-const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta' }
-const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
+const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', pago: 'Un pago' }
+const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', reparto: 'El descuento', ...SECTIONS }
 
 /** El código de la invitación va después del # para que no quede en registros de servidores ni en vistas previas. */
 const inviteInUrl = () => location.hash.match(/^#i=([0-9a-f]{32})$/)?.[1] ?? ''
@@ -152,10 +152,10 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const [offer, setOffer] = useState(() => offersPush(slug))
   useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
 
-  // Tocar el aviso de un partido con la app ya abierta.
+  // Tocar el aviso de un partido o de un pago con la app ya abierta.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
-    const told = (e: MessageEvent) => { if (String(e.data?.go).startsWith('partido/')) go(e.data.go) }
+    const told = (e: MessageEvent) => { if (/^(partido\/|cuentas$)/.test(String(e.data?.go))) go(e.data.go) }
     navigator.serviceWorker.addEventListener('message', told)
     return () => navigator.serviceWorker.removeEventListener('message', told)
   }, [go])
@@ -178,7 +178,8 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const [base, top] = layers(over)
   const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/'), picking = /^elegir(\/|$)/.test(base)
   const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
-  const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
+  const [spent, changing] = base.startsWith('gasto/') ? base.slice(6).split('/') : []
+  const title = spent ? changing ? 'Cambiar el gasto' : s.expenses.find(x => x.id === spent)?.kind === 'payment' ? 'Un pago' : 'Un gasto' : TITLES[base] ?? (edit ? OWNER[base] : undefined)
   // Una dirección vieja, o de una pantalla que no es para esta cuenta: a Hoy, que si no quedaría todo trabado.
   const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine) && !(over === 'espera' && edit)
   useEffect(() => { if (lost) go('hoy') }, [lost, go])
@@ -200,6 +201,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
       <div className="shell" inert={!!over}>
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
+          {!s.invited && <button className="purse" aria-label="Cuentas, beta" onClick={() => go('cuentas')}><span className="round"><Icon name="cuentas" /></span><small>beta</small></button>}
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
             : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}
@@ -218,8 +220,10 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
           : base === 'novedades' ? <News {...props} />
           : base === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
           : base === 'cuentas' ? <Money {...props} />
-          : base === 'gasto' ? <NewExpense {...props} />
-          : base === 'reparto' ? <Split {...props} />
+          : base === 'gasto' ? <ExpenseForm {...props} />
+          : spent ? changing ? <ExpenseForm {...props} id={spent} /> : <ExpenseDetail {...props} id={spent} />
+          : base === 'pago' ? <PaymentForm {...props} />
+          : base === 'reparto' ? <Discount {...props} />
           : <Organize {...props} section={base} />}
       </Screen>}
       {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} />{ask?.id !== match && <MatchPhotos key={'fotos' + match} {...props} album={album} match={match} above={above} />}</Sheet>}
