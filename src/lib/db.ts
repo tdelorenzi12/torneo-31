@@ -19,7 +19,6 @@ const DEFAULT_GAMES = [
   { name: 'Ping pong', team_size: 1, allow_draw: false, note: '' },
   { name: 'Fútbol tenis', team_size: 2, allow_draw: false, note: '' },
   { name: 'Metegol', team_size: 2, allow_draw: false, note: '' },
-  { name: 'Jueguitos', team_size: 1, allow_draw: false, note: 'Un intento cada uno: gana el que hace más. Si empatan, repiten.' },
 ]
 
 export async function createTournament(name: string, date: string): Promise<string> {

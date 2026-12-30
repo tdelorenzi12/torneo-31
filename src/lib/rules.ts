@@ -17,7 +17,7 @@ export type Row = {
 }
 
 export type Outcome =
-  | { kind: 'open'; undrawn: Game[]; pending: number }
+  | { kind: 'open'; undrawn: Game[]; pending: number; allPlayed: boolean }
   | { kind: 'tie'; players: Player[] }
   | { kind: 'champion'; player: Player }
 
@@ -74,8 +74,10 @@ export function outcome(s: Core, closed: boolean, tiebreakWinner: string | null)
   const matches = counted(s)
   const undrawn = s.games.filter(g => g.enabled && !matches.some(m => m.game_id === g.id))
   const pending = matches.filter(m => !isPlayed(m)).length
-  const open: Outcome = { kind: 'open', undrawn, pending }
-  if (undrawn.length || !matches.some(isPlayed) || (pending && !closed)) return open
+  const any = matches.some(isPlayed)
+  const open: Outcome = { kind: 'open', undrawn, pending, allPlayed: any && !pending && !undrawn.length }
+  // Los juegos se agregan durante el día: solo el organizador sabe cuándo terminó.
+  if (!closed || undrawn.length || !any) return open
 
   // Con todo jugado, el rendimiento y los puntos dan el mismo orden.
   const rows = standings(s, true).filter(r => r.played > 0)

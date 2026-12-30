@@ -1,4 +1,4 @@
-# Torneo
+# Boni Day
 
 App para organizar torneos de juegos entre amigos: sorteo, posiciones, novedades y cuentas.
 React + TypeScript + Vite, base de datos en Supabase, publicada en Vercel.

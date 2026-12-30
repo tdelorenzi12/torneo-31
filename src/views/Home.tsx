@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createTournament, myTournaments, supabase } from '../lib/db'
 import type { Tournament } from '../lib/types'
+import { Face } from './Face'
 
 export function Home() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -11,7 +12,7 @@ export function Home() {
   }, [])
   return (
     <div className="page narrow">
-      <header><h1>Torneo</h1><p className="mute">Posiciones, partidos y cuentas en un solo lugar.</p></header>
+      <header><div className="faces"><Face index={1} size={64} /><Face index={0} size={84} crown /><Face index={3} size={64} /></div><h1>Boni Day</h1></header>
       {session === undefined ? <p className="card">Cargando…</p> : session ? <Mine email={session.user.email ?? ''} /> : <Login />}
     </div>
   )
@@ -76,7 +77,7 @@ function Mine({ email }: { email: string }) {
 
   return (
     <>
-      <h2>Mis torneos</h2>
+      <h2 className="light">Mis torneos</h2>
       {list?.map(t => (
         <a key={t.id} className="card row" href={`/t/${t.slug}`}>
           <b className="grow">{t.name}</b><span className="mute">{t.event_date?.split('-').reverse().join('/')}</span>
@@ -85,12 +86,12 @@ function Mine({ email }: { email: string }) {
       {list?.length === 0 && <p className="card">Todavía no creaste ninguno.</p>}
       <form className="card stack" onSubmit={create}>
         <h2>Nuevo torneo</h2>
-        <label>Nombre<input maxLength={60} required value={name} onChange={e => setName(e.target.value)} placeholder="Torneo del 31" /></label>
+        <label>Nombre<input maxLength={60} required value={name} onChange={e => setName(e.target.value)} placeholder="Boni Day" /></label>
         <label>Fecha<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
         <button className="primary" disabled={busy}>Crear torneo</button>
       </form>
-      {msg && <p role="status">{msg}</p>}
-      <p className="mute">{email} · <button className="link" onClick={() => supabase.auth.signOut()}>Salir</button></p>
+      {msg && <p className="light" role="status">{msg}</p>}
+      <p className="light">{email} · <button className="link" onClick={() => supabase.auth.signOut()}>Salir</button></p>
     </>
   )
 }

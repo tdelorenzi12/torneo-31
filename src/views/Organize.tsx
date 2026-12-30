@@ -1,0 +1,184 @@
+import { useState, type FormEvent } from 'react'
+import { run, supabase } from '../lib/db'
+import { isPlayed, outcome } from '../lib/rules'
+import type { Game, Player, Snapshot } from '../lib/types'
+import { Face } from './Face'
+import { Confirm, indexOf, isDrawn, redraw, tint, type Props, type Save } from './shared'
+
+export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
+
+/** Todo lo del organizador, una cosa por pantalla. */
+export function Organize({ section, ...props }: Props & { section: string }) {
+  const { s, go, save } = props, t = s.tournament
+  if (section in SECTIONS) return (
+    <>
+      <button className="link back" onClick={() => go('organizar')}>Volver a Organizar</button>
+      <h2 className="title">{SECTIONS[section]}</h2>
+      {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'invitar' ? <Invite {...props} /> : <Closing {...props} />}
+    </>
+  )
+  const active = s.players.filter(p => p.active).length
+  const games = s.games.filter(g => g.enabled)
+  const notes: Record<string, string> = {
+    jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
+    juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
+    invitar: 'El link para que todos miren',
+    cierre: t.closed_at ? 'Está cerrado' : 'Cuando quieras coronar al campeón',
+  }
+  return (
+    <>
+      <label>Nombre del torneo<input key={t.name} maxLength={60} defaultValue={t.name} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t.name) save(() => run(supabase.from('tournaments').update({ name: v }).eq('id', t.id))) }} /></label>
+      <div className="menu">
+        {Object.entries(SECTIONS).map(([k, label]) => <button key={k} onClick={() => go(k)}><span className="name">{label}</span><span>{notes[k]}</span></button>)}
+      </div>
+      <p><a href="/">Ver mis otros torneos</a></p>
+    </>
+  )
+}
+
+function Players({ s, save, go }: Props) {
+  const t = s.tournament, closed = !!t.closed_at
+  const [name, setName] = useState('')
+  const started = s.games.filter(g => isDrawn(s, g))
+  const inMatch = (p: Player) => s.matches.some(m => [...m.side_a, ...m.side_b].includes(p.id))
+  const add = async (e: FormEvent) => {
+    e.preventDefault()
+    // Se pueden cargar varios juntos, separados por comas.
+    const taken = new Set(s.players.map(p => p.name.toLowerCase()))
+    const names = name.split(/[,\n]/).map(n => n.trim().slice(0, 24)).filter(n => n && !taken.has(n.toLowerCase()) && taken.add(n.toLowerCase()))
+    if (!names.length) return void (name.trim() && save(async () => {}, 'Ese nombre ya está'))
+    if (await save(async () => {
+      const { data, error } = await supabase.from('players').insert(names.map(n => ({ tournament_id: t.id, name: n }))).select()
+      if (error) throw error
+      await redraw(s, started, [...s.players, ...(data as Player[])])
+    }, started.length ? 'Agregado: se sorteó de nuevo lo pendiente' : 'Agregado')) setName('')
+  }
+  const setActive = (p: Player, on: boolean) => save(async () => {
+    await run(supabase.from('players').update({ active: on }).eq('id', p.id))
+    await redraw(s, started, s.players.map(x => (x.id === p.id ? { ...x, active: on } : x)))
+  }, on ? 'Volvió al torneo' : 'Quedó afuera')
+  return (
+    <>
+      {closed ? <p>El torneo está cerrado. Reabrilo para cambiar jugadores.</p> : (
+        <form className="stack form" onSubmit={add}>
+          <label>Nombres, separados por comas<input maxLength={400} value={name} onChange={e => setName(e.target.value)} placeholder="Fede, Ana, Dani" /></label>
+          <button className="primary">Agregar</button>
+        </form>
+      )}
+      {started.length > 0 && !closed && <p className="mute">Si alguien se suma o se va, lo jugado queda y se sortea de nuevo solo lo pendiente.</p>}
+      {s.players.map(p => (
+        <div className="line row" key={p.id}>
+          <Face index={indexOf(s, p.id)} mood={p.active ? 'happy' : 'sad'} />
+          <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}</span>
+          {closed ? null : !p.active ? <button onClick={() => setActive(p, true)}>Volvió</button>
+            : inMatch(p) ? <Confirm onConfirm={() => setActive(p, false)}>Se va</Confirm>
+            : <Confirm onConfirm={() => save(() => run(supabase.from('players').delete().eq('id', p.id)), 'Quitado')}>Quitar</Confirm>}
+        </div>
+      ))}
+      {s.players.length >= 2 && !s.matches.length && <button className="primary wide after" onClick={() => go('juegos')}>Seguir con los juegos</button>}
+    </>
+  )
+}
+
+const IDEAS = ['Penales', 'Jueguitos', 'Fútbol tenis', 'Truco', 'Pulseada', 'Tejo']
+
+/** Alta de un juego en el momento: se crea y se sortea de una. */
+export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?: (id: string) => void }) {
+  const [name, setName] = useState('')
+  const [size, setSize] = useState<1 | 2>(1)
+  const [rounds, setRounds] = useState(2)
+  const [draws, setDraws] = useState(false)
+  const active = s.players.filter(p => p.active).length, enough = active >= size * 2
+  const used = new Set(s.games.map(g => g.name.toLowerCase()))
+  const add = async (e: FormEvent) => {
+    e.preventDefault()
+    const clean = name.trim()
+    if (!clean) return
+    if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
+    let id = ''
+    if (await save(async () => {
+      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
+      if (error) throw error
+      id = data.id
+      if (enough) await redraw(s, [data as Game], s.players)
+    }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); onDone?.(id) }
+  }
+  return (
+    <form className="stack form" onSubmit={add}>
+      <label>¿A qué juegan?<input maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="Inventen uno" /></label>
+      <div className="chips wraps start">{IDEAS.filter(x => !used.has(x.toLowerCase())).map(x => <button key={x} type="button" aria-pressed={name === x} onClick={() => setName(x)}>{x}</button>)}</div>
+      <div className="pair" role="group" aria-label="Formato">
+        <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
+        <button type="button" aria-pressed={size === 2} onClick={() => setSize(2)}>Parejas</button>
+      </div>
+      <div className="pair" role="group" aria-label="Partidos por persona">
+        <button type="button" aria-pressed={rounds === 1} onClick={() => setRounds(1)}>Corto: 1 partido</button>
+        <button type="button" aria-pressed={rounds === 2} onClick={() => setRounds(2)}>Normal: 2 partidos</button>
+      </div>
+      <label className="check"><input type="checkbox" checked={draws} onChange={e => setDraws(e.target.checked)} />Puede terminar empatado</label>
+      <button className="primary">{enough ? 'Crear y sortear' : 'Crear juego'}</button>
+    </form>
+  )
+}
+
+function Games({ s, save }: Props) {
+  const closed = !!s.tournament.closed_at
+  const [adding, setAdding] = useState(false)
+  const active = s.players.filter(p => p.active).length
+  const set = (g: Game, f: Partial<Game>, done?: string) => save(() => run(supabase.from('games').update(f).eq('id', g.id)), done)
+  const undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g))
+  const remove = (g: Game) => s.matches.some(m => m.game_id === g.id && isPlayed(m))
+    ? set(g, { enabled: false }, 'Ya no cuenta') : save(() => run(supabase.from('games').delete().eq('id', g.id)), 'Juego quitado')
+  return (
+    <>
+      {closed ? <p>El torneo está cerrado. Reabrilo para cambiar los juegos.</p>
+        : adding ? <><NewGame s={s} save={save} onDone={() => setAdding(false)} /><button className="link" onClick={() => setAdding(false)}>Cancelar</button></>
+        : <button className="primary wide" onClick={() => setAdding(true)}>+ Agregar un juego</button>}
+      {!closed && !adding && active >= 2 && undrawn.length > 0 && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
+      {s.games.map(g => {
+        const all = s.matches.filter(m => m.game_id === g.id), done = all.filter(isPlayed).length
+        return (
+          <details key={g.id} className={`game ${tint(s, g)}`}>
+            <summary><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
+            {closed ? null : !g.enabled ? <button onClick={() => set(g, { enabled: true })}>Volver a sumarlo</button> : <div className="stack">
+              {!all.length && <label>Formato<select value={g.team_size} onChange={e => set(g, { team_size: +e.target.value as 1 | 2 })}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
+              <label>Partidos por persona, como mínimo<select value={g.rounds} onChange={e => set(g, { rounds: +e.target.value })}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select></label>
+              <label className="check"><input type="checkbox" checked={g.allow_draw} onChange={e => set(g, { allow_draw: e.target.checked })} />Puede terminar empatado</label>
+              {all.length > done && <Confirm onConfirm={() => save(() => redraw(s, [g], s.players), 'Sorteado')}>Sortear de nuevo lo pendiente</Confirm>}
+              <Confirm onConfirm={() => remove(g)}>Quitar este juego</Confirm>
+            </div>}
+          </details>
+        )
+      })}
+    </>
+  )
+}
+
+function Invite({ s, save }: Props) {
+  const link = location.origin + location.pathname
+  const share = () => navigator.share ? navigator.share({ title: s.tournament.name, url: link }).catch(() => {}) : save(() => navigator.clipboard.writeText(link), 'Link copiado')
+  return (
+    <div className="stack">
+      <p>Con este link todos ven la tabla, los partidos y las cuentas, sin crear cuenta. Solo vos podés cargar.</p>
+      <p className="linkbox">{link}</p>
+      <button className="primary" onClick={share}>Compartir</button>
+      <button onClick={() => save(() => navigator.clipboard.writeText(link), 'Link copiado')}>Copiar link</button>
+    </div>
+  )
+}
+
+function Closing({ s, save, go }: Props) {
+  const t = s.tournament, now = outcome(s, false, null), result = outcome(s, true, null)
+  const set = (f: object, done: string) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)), done)
+  if (t.closed_at) return <div className="stack"><p>El torneo está cerrado. Para corregir algo o sumar otro juego, abrilo de nuevo.</p><Confirm onConfirm={() => set({ closed_at: null, tiebreak_winner: null }, 'Abierto de nuevo')}>Reabrir el torneo</Confirm></div>
+  const undrawn = result.kind === 'open' ? result.undrawn : []
+  return (
+    <div className="stack">
+      {undrawn.length ? <><p>Falta sortear: {undrawn.map(g => g.name).join(', ')}. Si no se van a jugar, quitalos.</p><button onClick={() => go('juegos')}>Ir a los juegos</button></>
+        : result.kind === 'open' ? <p>Todavía no hay resultados cargados.</p>
+        : now.kind === 'open' && now.pending ? <p>Quedan {now.pending} partidos sin jugar. Si cerrás ahora no cuentan, y gana quien tenga el mejor rendimiento.</p>
+        : <p>¡Se jugó todo! Al cerrar se corona al campeón.</p>}
+      <Confirm disabled={result.kind === 'open'} onConfirm={async () => { if (await set({ closed_at: new Date().toISOString() }, 'Torneo cerrado')) go('tabla') }}>Cerrar y coronar</Confirm>
+    </div>
+  )
+}

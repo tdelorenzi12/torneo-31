@@ -58,12 +58,13 @@ describe('campeón', () => {
     for (let i = 0; i < 1500; i++) {
       const s = full(4 + (i % 9), i % 4)
       s.matches.forEach(m => play(m))
-      const o = outcome(s, false, null)
+      expect(outcome(s, false, null)).toMatchObject({ kind: 'open', allPlayed: true })
+      const o = outcome(s, true, null)
       expect(o.kind).not.toBe('open')
       if (o.kind === 'tie') {
         ties++
-        expect(outcome(s, false, o.players[1].id)).toEqual({ kind: 'champion', player: o.players[1] })
-        expect(outcome(s, false, 'otro').kind).toBe('tie')
+        expect(outcome(s, true, o.players[1].id)).toEqual({ kind: 'champion', player: o.players[1] })
+        expect(outcome(s, true, 'otro').kind).toBe('tie')
       }
     }
     expect(ties).toBeGreaterThan(0)
@@ -74,7 +75,7 @@ describe('campeón', () => {
       s.matches.filter(() => rnd() < (i % 10) / 10 + 0.02).forEach(m => play(m))
       if (!s.matches.some(isPlayed)) continue
       expect(outcome(s, true, null).kind).not.toBe('open')
-      if (s.matches.some(m => !isPlayed(m))) expect(outcome(s, false, null).kind).toBe('open')
+      expect(outcome(s, false, null).kind).toBe('open')
     }
   })
   it('no hay campeón si falta sortear un juego, ni siquiera cerrado', () => {
@@ -84,7 +85,20 @@ describe('campeón', () => {
     expect(outcome(s, false, null).kind).toBe('open')
     expect(outcome(s, true, null).kind).toBe('open')
     s.games = s.games.map(g => ({ ...g, enabled: g.id === 'fifa' }))
-    expect(outcome(s, false, null).kind).not.toBe('open')
+    expect(outcome(s, true, null).kind).not.toBe('open')
+  })
+  it('con cualquier cantidad de juegos, y sumando uno nuevo a mitad del día', () => {
+    for (let count = 1; count <= 8; count++) {
+      const games = Array.from({ length: count }, (_, i) => game('g' + i, i % 2 ? 2 : 1))
+      const players = people(7), matches = games.flatMap(g => draw(g, players))
+      matches.forEach(m => play(m, games))
+      expect(outcome({ games, players, matches }, true, null).kind).not.toBe('open')
+      const extra = game('nuevo', 1), all = [...games, extra]
+      expect(outcome({ games: all, players, matches }, true, null)).toMatchObject({ kind: 'open', undrawn: [extra] })
+      const more = draw(extra, players)
+      more.forEach(m => play(m, all))
+      expect(outcome({ games: all, players, matches: [...matches, ...more] }, true, null).kind).not.toBe('open')
+    }
   })
   it('quien se fue no puede ganar', () => {
     const s = full(8)
@@ -92,9 +106,9 @@ describe('campeón', () => {
       const a = m.side_a.includes('p0');
       [m.score_a, m.score_b] = a ? [2, 0] : [0, 2]
     })
-    expect(outcome(s, false, null)).toMatchObject({ kind: 'champion', player: { id: 'p0' } })
+    expect(outcome(s, true, null)).toMatchObject({ kind: 'champion', player: { id: 'p0' } })
     s.players = s.players.map(p => (p.id === 'p0' ? { ...p, active: false } : p))
-    const o = outcome(s, false, 'p0')
+    const o = outcome(s, true, 'p0')
     expect(o.kind === 'champion' ? o.player.id : o.kind).not.toBe('p0')
   })
   it('al cerrar, quien jugó menos de la mitad no gana aunque tenga 100%', () => {
