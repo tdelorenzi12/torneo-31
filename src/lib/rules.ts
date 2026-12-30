@@ -16,6 +16,8 @@ export type Row = {
   points: number
   /** Puntos logrados sobre los posibles en lo que jugó, de 0 a 1. */
   rate: number
+  /** Los puntos que se jugó hasta ahora. */
+  possible: number
   /** Jugó al menos la mitad de sus partidos. */
   eligible: boolean
 }
@@ -33,7 +35,12 @@ function counted({ games, matches }: Core): Match[] {
   return matches.filter(m => on.has(m.game_id))
 }
 
-export function standings(s: Core, closed = false): Row[] {
+/**
+ * La tabla en orden. Con los mismos puntos va primero quien jugó menos (si el torneo se cerró antes de
+ * terminar, quien sumó más); después, a quien le fue mejor en los partidos entre los empatados; y al final, por apodo.
+ * `winner` es quien ganó la prueba del desempate. El campeón no sale de acá: lo define `outcome`.
+ */
+export function standings(s: Core, closed = false, winner: string | null = null): Row[] {
   const matches = counted(s)
   const rows = s.players.filter(p => p.active).map((player): Row => {
     const byGame = new Map<string, { raw: number; played: number; assigned: number }>()
@@ -58,21 +65,33 @@ export function standings(s: Core, closed = false): Row[] {
       assigned += g.assigned
     }
     return {
-      player, played, assigned, won, drawn, lost, points,
+      player, played, assigned, won, drawn, lost, points, possible,
       rate: possible ? points / possible : 0,
       eligible: played > 0 && played * 2 >= assigned,
     }
   })
-  const key = (r: Row) => (closed ? r.rate : r.points)
+  const desc = (x: number, y: number) => (near(x, y) ? 0 : y - x)
+  const level = (a: Row, b: Row) => closed
+    ? Number(b.eligible) - Number(a.eligible) || desc(a.rate, b.rate)
+    : desc(a.points, b.points)
+  const effort = (a: Row, b: Row) => (closed ? desc(a.points, b.points) : desc(b.possible, a.possible))
+  // Lo que sumó cada uno en los partidos contra quienes están empatados con él en todo lo anterior.
+  const duels = new Map(rows.map(r => {
+    const tied = new Set(rows.filter(o => o !== r && !level(r, o) && !effort(r, o)).map(o => o.player.id))
+    const id = r.player.id
+    return [id, matches.filter(settled).reduce((sum, m) => {
+      const side = sideOf(m, id)
+      if (!side || !(side === 'a' ? m.side_b : m.side_a).some(x => tied.has(x))) return sum
+      return sum + { won: 3, drawn: 1, lost: 0 }[resultFor(m, id)]
+    }, 0)]
+  }))
   return rows.sort((a, b) =>
-    (closed ? Number(b.eligible) - Number(a.eligible) : 0) ||
-    (near(key(a), key(b)) ? 0 : key(b) - key(a)) ||
+    level(a, b) ||
+    Number(b.player.id === winner) - Number(a.player.id === winner) ||
+    effort(a, b) ||
+    duels.get(b.player.id)! - duels.get(a.player.id)! ||
     a.player.name.localeCompare(b.player.name, 'es'))
 }
-
-/** Misma posición en la tabla. */
-export const sameRank = (a: Row, b: Row, closed: boolean) =>
-  closed ? a.eligible === b.eligible && near(a.rate, b.rate) : near(a.points, b.points)
 
 export function outcome(s: Core, closed: boolean, tiebreakWinner: string | null): Outcome {
   const matches = counted(s)
@@ -352,15 +371,9 @@ export function resultFor(m: Match, playerId: string): 'won' | 'lost' | 'drawn' 
   return diff > 0 ? 'won' : diff < 0 ? 'lost' : 'drawn'
 }
 
-/** La tabla con el puesto de cada uno; los empatados comparten número. */
-export function ranking(s: Core, closed = false): (Row & { pos: number })[] {
-  const rows = standings(s, closed)
-  let pos = 0
-  return rows.map((r, i) => {
-    if (!i || !sameRank(rows[i - 1], r, closed)) pos = i + 1
-    return { ...r, pos }
-  })
-}
+/** La tabla con el puesto de cada uno. Nadie comparte número, aunque tengan los mismos puntos. */
+export const ranking = (s: Core, closed = false, winner: string | null = null): (Row & { pos: number })[] =>
+  standings(s, closed, winner).map((r, i) => ({ ...r, pos: i + 1 }))
 
 /** Lee un monto como se escribe acá: 15.000 son quince mil y la coma separa centavos. Null si no se entiende. */
 export function parseAmount(text: string): number | null {

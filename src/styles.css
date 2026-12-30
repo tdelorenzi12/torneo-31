@@ -135,7 +135,7 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .block { width: 100%; background: #fff; color: var(--ink); border-radius: 16px 16px 0 0; padding: 10px 4px 34px; min-height: 126px; display: flex; flex-direction: column; font-weight: 900; line-height: 1.2; transform-origin: bottom; } .block small { font-weight: 700; }
 .pos { font: 400 28px/1.05 var(--display); } .step-2 .block { min-height: 144px; } .step-1 .block { min-height: 172px; background: var(--sun); } .step-1 .pos { font-size: 52px; }
 .podium + .card { position: relative; }
-.rank { margin-bottom: 14px; } .rank li { display: flex; align-items: center; gap: 12px; padding: 8px 0; } .rank .pos { width: 24px; font-size: 21px; text-align: center; } .rank b { font-size: 18px; } .rank small { color: var(--mute); }
+.rank { margin-bottom: 14px; } .rank li { display: flex; align-items: center; gap: 12px; padding: 8px 0; } .rank .pos { width: 32px; flex: none; font-size: 21px; text-align: center; } .rank b { font-size: 18px; } .rank small { color: var(--mute); }
 .rank .mine { background: #fff3c4; border-radius: 16px; margin: 0 -8px; padding: 8px; }
 .bar { display: block; } .rank .bar { height: 10px; border-radius: 5px; background: var(--soft); margin-top: 4px; } .rank .bar span { display: block; height: 10px; border-radius: 5px; background: var(--bg); transition: width .5s; }
 .champion { position: relative; color: #fff; display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; font-weight: 800; font-size: 19px; } .champion h2 { font-size: 44px; margin: 10px 0 4px; text-align: center; max-width: 100%; }
