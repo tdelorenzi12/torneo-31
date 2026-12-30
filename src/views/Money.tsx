@@ -23,7 +23,7 @@ export function Money({ s, edit, save, go }: Props) {
       </> : <div className="card stack"><h2>Todavía no hay cuentas</h2><p>Cuando haya gastos cargados, acá se ve cuánto paga cada uno. El campeón paga {num(Number(t.discount))}% menos.</p></div>}
       {s.expenses.length > 0 && <section className="card">
         <h2>Los gastos</h2>
-        {s.expenses.map(x => <div className="line row" key={x.id}><span className="grow">{x.concept}</span><b>{money(Number(x.amount))}</b>{edit && <Confirm onConfirm={() => save(() => run(supabase.from('expenses').delete().eq('id', x.id)), 'Borrado')}>Borrar</Confirm>}</div>)}
+        {s.expenses.map(x => <div className="line row item" key={x.id}><span className="grow">{x.concept}</span><b>{money(Number(x.amount))}</b>{edit && <Confirm onConfirm={() => save(() => run(supabase.from('expenses').delete().eq('id', x.id)), 'Borrado')}>Borrar</Confirm>}</div>)}
         <div className="row total"><span className="grow">Total</span><b>{money(total)}</b></div>
       </section>}
       {edit && <><button className="wide" onClick={() => go('gasto')}>+ Cargar un gasto</button><button className="link light" onClick={() => go('reparto')}>Cambiar quiénes pagan y el descuento</button></>}

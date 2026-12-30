@@ -64,7 +64,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       <ol className="rank">
         {rest.map(r => (
           <li key={r.player.id} className={r.player.id === mine ? 'mine' : undefined}>
-            <span className="pos">{started ? r.pos : ''}</span>
+            {started && <span className="pos">{r.pos}</span>}
             <Face index={indexOf(s, r.player.id)} mood={mood(r)} />
             <span className="grow">
               <span className="row"><b className="grow">{r.player.name}</b><b>{r.score}{!closed && ' pts'}</b></span>

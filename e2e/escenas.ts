@@ -1,0 +1,129 @@
+import { torneo } from './torneo.ts'
+
+/** Cada pantalla de la app, con los datos que más la aprietan: siete jugadores, nombres largos, juegos largos y montos grandes. */
+export type Escena = {
+  nombre: string; hash?: string; ruta?: string; datos?: unknown
+  /** Con cuenta, como quien organiza, o sin nada. */
+  quien?: 'dueño' | 'jugador' | 'nadie'
+  /** En el navegador en vez de desde el ícono. */
+  navegador?: boolean; android?: boolean; agente?: string
+  hora?: string; avisos?: 'default' | 'granted' | 'denied'
+  /** Botones que se tocan antes de medir, por su texto. */
+  tocar?: string[]
+}
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const nombres = ['Tomas', 'Maximiliano Fernández', 'Juan Ignacio de la Vega', 'Fede', 'Ana', 'ElChichiDeLosApostoles24', 'Beto']
+export const players = nombres.map((name, i) => ({ id: id(21 + i), name, active: true, linked: true, photo_at: null as string | null }))
+const p = players.map(x => x.id)
+const games = [['FIFA', 1], ['Ping pong', 1], ['Fútbol tenis', 2], ['Metegol', 2], ['Dardos', 1], ['Carrera de embolsados con obstáculos', 1]]
+  .map(([name, team_size], i) => ({ id: id(11 + i), name, team_size, allow_draw: !i, rounds: 1, enabled: true, note: '', position: i }))
+const tournament = { ...torneo.tournament, name: "Boni DAY at. hecke's house" }
+const T = (h: number) => `2026-12-31T${String(h).padStart(2, '0')}:00:00Z`
+
+let n = 100
+const m = (g: number, a: number[], b: number[], r?: [number, number], extra: object = {}) => ({ id: id(++n), game_id: id(11 + g), side_a: a.map(i => p[i]), side_b: b.map(i => p[i]), score_a: r?.[0] ?? null, score_b: r?.[1] ?? null, played_at: r ? T(12) : null, position: n, teams_at: null as string | null, ...extra })
+const duelo = m(0, [0], [1]), largos = m(5, [2], [5]), cuatro = m(2, [0, 2], [1, 5]), parejas = m(3, [0, 2], [1, 5], undefined, { teams_at: T(13) })
+const jugado = m(1, [1], [5], [11, 9]), jugadoPar = m(3, [1, 2], [5, 6], [10, 8], { teams_at: T(12) })
+const confirmar = m(4, [0], [5], [2, 1], { review: 'pending', review_at: T(15), loaded_by: p[5] })
+const discusion = m(4, [2], [5], [2, 1], { review: 'disputed', review_at: T(15), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[2], referee: p[0] })
+const miDiscusion = m(4, [0], [5], [2, 1], { review: 'disputed', review_at: T(12), loaded_by: p[5], alt_a: 1, alt_b: 3, alt_by: p[0], referee: p[1] })
+
+const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as object[], answered: [] as string[], answers: {},
+  news: [{ id: id(41), body: 'Arrancamos a las 15 en lo de Hecke: traigan hielo, vasos y la paleta de ping pong', created_at: T(14) }],
+  expenses: [{ id: id(51), concept: 'Comida, bebidas y hielo para la noche', amount: 1234567 }, { id: id(52), concept: 'Carbón', amount: 40000 }] }
+const pocos = { ...base, players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
+const abierto = base
+const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
+const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
+const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
+const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
+const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
+const invitado = { ...pocos, me: null, invited: p[5], players }
+const code = '#i=0123456789abcdef0123456789abcdef'
+
+export const escenas: Escena[] = [
+  ...['hoy', 'partidos', 'tabla', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'reparto', 'perfil', 'novedades']
+    .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
+  { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
+  { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
+  { nombre: 'organizador: jugadores sorteados', hash: '#jugadores', datos: sorteado, quien: 'dueño' },
+  { nombre: 'organizador: quitar a alguien', hash: '#jugadores', datos: sorteado, quien: 'dueño', tocar: ['Se va'] },
+  { nombre: 'organizador: elegir quién sos', datos: { ...pocos, me: null, players: players.map(x => ({ ...x, linked: false })) }, quien: 'dueño', tocar: ['Sumarme'] },
+  { nombre: 'perfil: cambiar el apodo', hash: '#perfil', datos: sorteado, tocar: ['Cambiar mi apodo'] },
+  { nombre: 'perfil: cambiar la foto', hash: '#perfil', datos: sorteado, tocar: ['Ponerme una foto'] },
+  { nombre: 'cuestionario', datos: abierto },
+  { nombre: 'cuestionario: en parejas y con dos elegidos', datos: abierto, tocar: ['Me da igual', 'Me da igual', 'Maximiliano', 'ElChichi'] },
+  { nombre: 'cuestionario: último juego', datos: abierto, tocar: ['Me da igual', 'Me da igual', 'Me da igual', 'Me da igual', 'Me da igual'] },
+  { nombre: 'hoy: ya elegí', datos: { ...abierto, answered: [p[0]] } },
+  ...['hoy', 'partidos', 'tabla', 'cuentas', 'perfil'].map((hash): Escena => ({ nombre: `jugador, sorteado: ${hash}`, hash: '#' + hash, datos: sorteado })),
+  { nombre: 'jugador que ya vio el sorteo', datos: con({ ...jugado, id: id(90), side_a: [p[0]] }) },
+  { nombre: 'sin conexión', datos: sorteado, quien: 'dueño' },
+  { nombre: 'sorteo: lo más votado', hash: '#grupos', datos: sorteado },
+  { nombre: 'sorteo: uno contra uno', hash: '#grupos', datos: sorteado, tocar: ['Ver los partidos'] },
+  { nombre: 'sorteo: parejas', hash: '#grupos', datos: sorteado, tocar: ['Ver los partidos', 'Siguiente juego', 'Siguiente juego'] },
+  { nombre: 'partido: quién ganó', hash: '#partido/' + duelo.id, datos: sorteado },
+  { nombre: 'partido: puntaje', hash: '#partido/' + duelo.id, datos: sorteado, tocar: ['Anotar el puntaje'] },
+  { nombre: 'partido: nombres largos', hash: '#partido/' + largos.id, datos: sorteado, quien: 'dueño' },
+  { nombre: 'partido: sortear equipos', hash: '#partido/' + cuatro.id, datos: sorteado },
+  { nombre: 'partido: parejas', hash: '#partido/' + parejas.id, datos: sorteado },
+  { nombre: 'partido: parejas con puntaje', hash: '#partido/' + parejas.id, datos: sorteado, tocar: ['Anotar el puntaje'] },
+  { nombre: 'partido: jugado', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño' },
+  { nombre: 'partido: corregir', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño', tocar: ['Corregir'] },
+  { nombre: 'partido: confirmar', datos: con(confirmar) },
+  { nombre: 'partido: me toca definir', datos: con(discusion) },
+  { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
+  ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `terminado: ${hash}`, hash: '#' + hash, datos: { ...final, tournament: { ...final.tournament, tiebreak_winner: p[5] } } })),
+  { nombre: 'empate en la punta', hash: '#tabla', datos: empate, quien: 'dueño' },
+  { nombre: 'invitación: portada', hash: code, datos: invitado, quien: 'nadie' },
+  { nombre: 'invitación: crear cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Sumarme'] },
+  { nombre: 'invitación: ya tengo cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Ya tengo cuenta'] },
+  { nombre: 'invitación: foto', hash: code, datos: invitado },
+  { nombre: 'invitación: apodo', hash: code, datos: invitado, tocar: ['Prefiero este personaje'] },
+  { nombre: 'solo para invitados', datos: null, quien: 'nadie', tocar: ['Tengo una invitación'] },
+  { nombre: 'cuenta que no está en la lista', datos: null, tocar: ['Tengo una invitación'] },
+  { nombre: 'inicio sin cuenta', ruta: '/', quien: 'nadie', tocar: ['Tengo una invitación'] },
+  { nombre: 'inicio con torneos', ruta: '/' },
+  { nombre: 'instalar', hash: code, datos: invitado, quien: 'nadie', navegador: true },
+  { nombre: 'instalar: invitación usada', hash: code, datos: null, quien: 'nadie', navegador: true },
+  { nombre: 'instalar en Android', hash: code, datos: invitado, quien: 'nadie', navegador: true, android: true },
+  { nombre: 'instalar en Android, a mano', hash: code, datos: invitado, quien: 'nadie', navegador: true, android: true, tocar: ['Instalar'] },
+  { nombre: 'adentro de otra aplicación', hash: code, datos: invitado, quien: 'nadie', navegador: true, android: true, agente: '; wv' },
+  { nombre: 'avisos: activar', hash: '#avisos', datos: sorteado, avisos: 'default' },
+  { nombre: 'avisos: listo', hash: '#avisos', datos: sorteado, avisos: 'granted', navegador: true },
+  { nombre: 'avisos: bloqueados', hash: '#avisos', datos: sorteado, avisos: 'denied' },
+  { nombre: 'hoy, la última media hora', datos: { ...abierto, answered: [p[0]] }, hora: '2027-01-01T02:45:00Z' },
+  { nombre: 'cuenta regresiva', datos: sorteado, hora: '2027-01-01T02:59:52Z' },
+  { nombre: 'feliz año', datos: sorteado, hora: '2027-01-01T03:00:30Z' },
+]
+
+export const slug = tournament.slug
+export const direccion = (e: Escena) => (e.ruta ?? `/t/${slug}`) + (e.hash ?? '')
+/** Lo que contesta la base simulada. */
+export function respuesta(e: Escena, url: string): unknown {
+  if (url.includes('/rpc/get_tournament')) return e.datos ?? null
+  if (url.includes('/rpc/my_tournaments')) return { admin: true, tournaments: [{ slug, name: tournament.name, event_date: '2026-12-31' }, { slug: 'otro', name: 'Campeonato de verano en la costa', event_date: '2027-02-01' }] }
+  if (url.includes('/rpc/push_info')) return { key: null, phones: 7 }
+  if (url.includes('/rest/v1/tournaments')) return e.quien === 'dueño' ? [{ id: tournament.id }] : []
+  if (url.includes('/rest/v1/player_invites')) return p.map(x => ({ player_id: x, code: 'a'.repeat(32) }))
+  if (url.includes('/rpc/get_photos')) return {}
+  return null
+}
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9$) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
+/** Corre antes que la app: la hora, la cuenta y si se abrió desde el ícono. `clave` es donde la librería guarda la sesión. */
+export const preludio = (e: Escena, clave: string) => `(() => {
+  const real = Date, salto = ${Date.parse(e.hora ?? T(18))} - real.now()
+  window.Date = class extends real { constructor(...a) { a.length ? super(...a) : super(real.now() + salto) } static now() { return real.now() + salto } }
+  const poner = (o, k, v) => Object.defineProperty(o, k, { value: v, configurable: true })
+  poner(navigator, 'userAgent', ${JSON.stringify(e.android ? ANDROID.replace('$', e.agente ?? '') : IPHONE)})
+  poner(navigator, 'standalone', ${!e.navegador})
+  if (!window.Notification) window.Notification = class {}
+  if (!window.PushManager) window.PushManager = class {}
+  poner(Notification, 'permission', ${JSON.stringify(e.avisos ?? 'granted')})
+  localStorage.setItem('sinfoto:${slug}', '1'); localStorage.setItem('avisos:${slug}', '1')
+  ${e.quien === 'nadie' ? '' : `sessionStorage.setItem('en-el-navegador', '1')
+  const usuario = { id: '${id(99)}', aud: 'authenticated', email: 'un.mail.bastante.largo.de.prueba@example.com', app_metadata: {}, user_metadata: {}, created_at: '${T(1)}' }
+  localStorage.setItem('${clave}', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user: usuario }))`}
+})()`
