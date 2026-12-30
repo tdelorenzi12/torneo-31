@@ -166,6 +166,17 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 .confetti i:nth-child(n+8) { margin-left: 5%; animation-duration: 3.4s; }
 @keyframes fall { 0%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(420px) rotate(520deg); } }
 
+/* Año Nuevo: la noche del 31 */
+.night { --c: #1a0a4a; --d: #0b0326; --t: #fff; } .night .primary, .ny .primary { background: var(--sun); color: var(--ink); box-shadow: 0 5px 0 #b38c00; }
+.eve { background: #1a0a4a; } .eve .name { font-size: 28px; }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .times li { display: grid; gap: 4px; background: #37208a; border-radius: 20px; padding: 14px 16px; } .times .name { font-size: 30px; } .times li:last-child { background: var(--sun); color: var(--ink); }
+.how { display: grid; gap: 12px; counter-reset: paso; } .how li { counter-increment: paso; display: flex; align-items: center; gap: 14px; background: #37208a; border-radius: 20px; padding: 14px 16px; } .how li::before { content: counter(paso); font: 400 34px/1 var(--display); color: var(--sun); } .how .icon { display: inline-block; vertical-align: -4px; }
+.ny { position: fixed; inset: 0; z-index: 6; background: linear-gradient(#0b0326, #3a1a9c); color: #fff; display: flex; flex-direction: column; justify-content: space-between; text-align: center; padding: calc(28px + var(--top)) max(20px, calc(50% - 220px)) calc(18px + var(--bottom)); user-select: none; -webkit-user-select: none; }
+.ny canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; } .ny .primary { position: relative; }
+.wish { position: relative; pointer-events: none; margin: auto 0; display: grid; gap: 16px; font-size: 18px; } .wish > p:first-child { font: 400 34px/1.05 var(--display); } .wish h1 { font-size: clamp(110px, 38vw, 170px); line-height: .85; color: var(--sun); animation: pop .7s cubic-bezier(.2, 1.5, .5, 1); }
+.tens { margin: auto; font: 400 min(62vw, 340px)/1 var(--display); color: var(--sun); animation: pop .35s cubic-bezier(.2, 1.5, .5, 1); }
+@media (max-height: 620px) { .wish { gap: 8px; font-size: 16px; } .wish h1 { font-size: 90px; } .wish > p:first-child { font-size: 26px; } }
+
 /* Aviso: arriba y sin nada para tocar, así los toques pasan de largo. */
 .toast { position: fixed; z-index: 5; left: 50%; translate: -50%; top: calc(10px + var(--top)); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 16px; font-weight: 800; width: max-content; max-width: 94vw; box-shadow: 0 0 0 3px #fff; pointer-events: none; }
 
@@ -186,7 +197,7 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 @media (min-width: 1000px) {
   /* En la compu, lo que toca a la izquierda y el tablero a la derecha; los partidos, de a dos. */
   .shell > header, .tab:nth-child(-n+2) .inner { max-width: 1040px; }
-  .today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; grid-template-rows: auto auto 1fr; } .today > * { grid-column: 1; } .today > .board { grid-column: 2; grid-row: 1 / span 3; } .today > .board h2 { margin-top: 0; }
+  .today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; grid-template-rows: auto auto auto 1fr; } .today > * { grid-column: 1; } .today > .board { grid-column: 2; grid-row: 1 / span 4; } .today > .board h2 { margin-top: 0; }
   .tab:nth-child(2) section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; } .tab:nth-child(2) section > h2, .tab:nth-child(2) section > .wide { grid-column: 1 / -1; }
 }
 /* Teléfonos chicos o acostados */

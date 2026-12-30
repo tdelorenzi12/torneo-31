@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTournament } from '../lib/db'
+import { installed, keepPush, pushState } from '../lib/push'
 import { isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
@@ -7,6 +8,7 @@ import { Icon } from './Icon'
 import { MatchSheet, Matches } from './Matches'
 import { Money, NewExpense, Split } from './Money'
 import { Pager, Screen, Sheet, slide, useRoute } from './Nav'
+import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
@@ -25,6 +27,16 @@ export function TournamentPage({ slug }: { slug: string }) {
   const [undo, setUndo] = useState<Undo | null>(null)
   useEffect(() => { if (s) document.title = s.tournament.name }, [s])
   useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) } }, [msg])
+
+  // Al tocar el aviso de las 12 se abre el saludo. Se saca de la dirección para que no vuelva a salir al recargar.
+  const [greet, setGreet] = useState(() => { const asked = location.hash === '#feliz'; if (asked) history.replaceState(history.state, '', '#hoy'); return asked })
+  useEffect(() => {
+    keepPush(slug).catch(() => {}) // sin conexión: se prueba la próxima vez
+    if (!('serviceWorker' in navigator)) return
+    const told = (e: MessageEvent) => { if (e.data?.go === 'feliz') setGreet(true) }
+    navigator.serviceWorker.addEventListener('message', told)
+    return () => navigator.serviceWorker.removeEventListener('message', told)
+  }, [slug])
 
   // Cuando responde el último, el primer teléfono de un jugador que se entera sortea los partidos.
   const drawing = useRef('')
@@ -58,6 +70,7 @@ export function TournamentPage({ slug }: { slug: string }) {
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
       <Shell s={s} edit={isOwner} email={email} ready={ready} save={save} undo={undo} offline={status === 'offline'} />
+      <NewYear s={s} open={greet} onClose={() => setGreet(false)} />
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
   )
@@ -78,7 +91,14 @@ function Shell({ s, edit, email, ready, save, undo, offline }: Pick<Props, 'edit
   // Al salir de la cuenta no queda nada que ver en Mi cuenta.
   useEffect(() => { if (over === 'perfil' && ready && !email) go('hoy') }, [over, ready, email, go])
 
+  // Quien agregó la app al inicio lo hizo por los avisos: es lo primero que ve. Después la dirección puede haber quedado en esa pantalla.
+  const slug = s.tournament.slug
+  const [offer, setOffer] = useState(() => offersPush(slug))
+  useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
+  if (offer) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
+
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} login={entry === 'login'} ready={ready} redo={entry === 'again'} done={close} />
+  if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (over === 'grupos') return <DrawStory {...props} />
 
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length

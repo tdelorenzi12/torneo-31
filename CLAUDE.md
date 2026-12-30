@@ -9,6 +9,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
 - `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego lo elige el organizador (`games.icon`) y, si no eligió, sale del nombre.
 - `src/views/Organize.tsx`: lo del organizador, una cosa por pantalla (jugadores, juegos, cuestionario, invitar, cierre). `Face.tsx`: los personajes.
+- `NewYear.tsx`: Año Nuevo (invitación en Hoy, activar avisos, cuenta regresiva y saludo). `src/lib/push.ts`: el permiso y la suscripción del celular. `public/sw.js`: muestra el aviso con la app cerrada; no guarda páginas.
+- `supabase/functions/avisos/`: manda los avisos pendientes. Se publica aparte, con `verify_jwt` en false.
 - `supabase/migrations/`: esquema. Proyecto `qykepftvznrzrbtskgqt` (São Paulo). Solo quien está en la tabla `admins` crea torneos; se agrega gente por SQL. Las migraciones van antes que el sitio, y el nombre del archivo lleva la versión con la que quedó en la base.
 
 ## Reglas
@@ -28,6 +30,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ve todo el mundo.
 - Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
 - En parejas el sorteo define los cuatro de cada partido. Los equipos los sortea la base al momento de jugar (`draw_teams`), una sola vez y con más chances para quienes se eligieron. Hasta entonces `teams_at` es nulo y los lados no se muestran (`needsTeams`).
+- Avisos al celular: textos y horas están en `push_notices` (se cambian por SQL, sin publicar) y las horas de la pantalla en `NewYear.tsx`. pg_cron llama a `push_tick` cada minuto esa noche; `push_sends` evita repetir y reintenta. En el iPhone solo llegan si la app se agregó al inicio, que además guarda la sesión aparte de Safari. No cambiar `push_key`: dejaría a todos sin avisos.
 - Un resultado ya cargado no se pisa sin tocar Corregir. Cualquiera de los que juegan ese partido lo puede corregir.
 
 ## Diseño
@@ -41,7 +44,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
-- `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers` y `player_hints` no tienen políticas a propósito.
+- `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`, salvo `push_info` y `save_push`, que sirven con solo tener el link. `survey_answers`, `player_hints` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
 

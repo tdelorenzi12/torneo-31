@@ -10,7 +10,7 @@ import { slide } from './Nav'
 import { activeOf, Confirm, indexOf, names as list, nameOf, peopleOf, recall, remember, tint, useOnce, versus, type Props } from './shared'
 
 /** Una página de la historia: ocupa toda la pantalla, dice una cosa y tiene un botón para seguir. */
-function Page({ color, step, back, close, title, children, foot }: { color: string; step?: [at: number, of: number]; back?: () => void; close?: () => void; title?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
+export function Page({ color, step, back, close, title, children, foot }: { color: string; step?: [at: number, of: number]; back?: () => void; close?: () => void; title?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
   return (
     <div className={`story ${color}`}>
       <div className="story-top">
