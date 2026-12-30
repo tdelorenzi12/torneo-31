@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { activatePush, installed, isApple, pushInfo, pushState } from '../lib/push'
+import { installed, isApple } from '../lib/install'
+import { activatePush, pushInfo, pushState } from '../lib/push'
 import { recall, remember } from '../lib/memory'
 import { Face } from './Face'
-import { Icon } from './Icon'
+import { HomeSteps } from './Install'
 import { Page } from './Story'
 import { activeOf, indexOf, Notice, useOnce, type Props } from './shared'
 import type { Snapshot } from '../lib/types'
@@ -72,11 +73,7 @@ export function Avisos({ slug, done }: { slug: string; done: () => void }) {
   if (state === 'instalar') return (
     <Page color="night" close={done} title="Primero, la app en tu inicio" foot={ok('Entendido')}>
       <p>Para que te lleguen los avisos en este celular. Se hace una sola vez:</p>
-      <ol className="how">
-        <li><span>Tocá <b>Compartir</b> <Icon name="compartir" size={22} /> en el navegador. Si no lo ves, está en los tres puntitos.</span></li>
-        <li><span>Bajá y elegí <b>Agregar a inicio</b>.</span></li>
-        <li><span>Abrí Boni Day <b>desde el ícono nuevo</b> y tocá Activar avisos.</span></li>
-      </ol>
+      <HomeSteps />
       <p className="small">Desde el ícono vas a tener que entrar de nuevo con tu mail.</p>
     </Page>
   )
@@ -106,7 +103,7 @@ const Times = () => (
   </ol>
 )
 
-/** Al abrir desde el ícono recién agregado, lo primero es activar los avisos: para eso lo agregaron. */
+/** En la app instalada los avisos se ofrecen solos, apenas se entra. */
 export const offersPush = (slug: string) => installed() && beforeNewYear() && pushState(slug) === 'pedir'
 
 /** Las 12: los últimos diez segundos y el saludo, encima de lo que haya. `open` lo muestra sin esperar (al tocar el aviso). */
