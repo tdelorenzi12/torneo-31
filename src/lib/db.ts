@@ -45,8 +45,9 @@ export async function createTournament(name: string, date: string): Promise<stri
 export const replacePending = (tournament: string, games: string[], matches: NewMatch[]) =>
   supabase.rpc('replace_pending', { p_tournament: tournament, p_games: games, p_matches: matches })
 
-/** Lee el torneo y lo mantiene al día: aviso en vivo, más una consulta periódica por si el aviso se pierde. */
-export function useTournament(slug: string) {
+/** Lee el torneo y lo mantiene al día: aviso en vivo, más una consulta periódica por si el aviso se pierde.
+ * `missing` es que no existe o que quien entró no es del torneo: la base no dice cuál de las dos. */
+export function useTournament(slug: string, invite: string) {
   const [data, setData] = useState<Snapshot | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading')
   const [isOwner, setIsOwner] = useState(false)
@@ -74,14 +75,17 @@ export function useTournament(slug: string) {
 
   const refresh = useCallback(async () => {
     const turn = ++latest.current, by = user.current
-    const { data, error } = await supabase.rpc('get_tournament', { p_slug: slug })
+    const { data, error } = await supabase.rpc('get_tournament', { p_slug: slug, p_invite: invite || null })
     if (turn !== latest.current) return
-    if (error) return setStatus('offline')
+    // Con mala señal la sesión puede no renovarse y la consulta sale sin cuenta: eso no es quedar afuera.
+    const unsure = !error && !data && !!by && !(await supabase.auth.getSession()).data.session
+    if (turn !== latest.current) return
+    if (error || unsure) return setStatus('offline')
     setData(data as Snapshot | null)
     setLoadedFor(by)
     setStatus(data ? 'ok' : 'missing')
     if (askAgain.current) checkOwner()
-  }, [slug, checkOwner])
+  }, [slug, invite, checkOwner])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -111,10 +115,11 @@ export function useTournament(slug: string) {
     return () => sub.subscription.unsubscribe()
   }, [checkOwner, refresh])
 
-  // Las fotos se piden solo cuando alguna cambia.
+  // Las fotos se piden solo cuando alguna cambia, o al sumarse: antes no se podían ver.
+  const inside = !!data && !data.invited
   const stamp = data?.players.map(p => p.photo_at ? p.id + p.photo_at : '').join() ?? ''
   useEffect(() => {
-    if (!stamp.replace(/,/g, '')) return setPhotos({})
+    if (!inside || !stamp.replace(/,/g, '')) return setPhotos({})
     let current = true, retry: ReturnType<typeof setTimeout> | undefined
     const load = async () => {
       const { data, error } = await supabase.rpc('get_photos', { p_slug: slug })
@@ -124,7 +129,7 @@ export function useTournament(slug: string) {
     }
     load()
     return () => { current = false; clearTimeout(retry) }
-  }, [slug, stamp])
+  }, [slug, stamp, inside])
 
   /** Después de guardar: refresca acá y avisa a los demás. */
   const changed = useCallback(async () => {
@@ -137,5 +142,12 @@ export function useTournament(slug: string) {
 }
 
 export type Mine = { admin: boolean; tournaments: { slug: string; name: string; event_date: string | null }[] }
+/** El código de invitación de cada jugador que todavía no entró. Solo los lee el dueño. */
+export async function invites(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from('player_invites').select('player_id, code')
+  if (error) throw new Error(error.message)
+  return Object.fromEntries(data.map(x => [x.player_id, x.code]))
+}
+
 /** Los que organiza y donde juega. `admin`: puede crear torneos. */
 export const myTournaments = () => rpc('my_tournaments', {}) as Promise<Mine>

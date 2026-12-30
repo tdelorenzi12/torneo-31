@@ -19,11 +19,11 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
-test('quien solo mira recorre las cuatro secciones y las novedades', async ({ page }) => {
+test('un jugador recorre las cuatro secciones y las novedades', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
-  await fakeBase(page, torneo)
+  await fakeBase(page, { ...torneo, me: torneo.players[0].id })
+  await page.addInitScript(k => localStorage.setItem(k, '1'), 'sinfoto:' + torneo.tournament.slug)
   await page.goto(link)
-  await page.getByRole('button', { name: 'Solo mirar' }).click()
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
@@ -44,10 +44,24 @@ test('quien solo mira recorre las cuatro secciones y las novedades', async ({ pa
   await expect(page.getByRole('heading', { name: 'Novedades' }).last()).toBeVisible()
 })
 
-test('un link mal copiado lo dice', async ({ page }) => {
+test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => {
   await fakeBase(page, null)
-  await page.goto('/t/no-existe-abcdefghjk')
-  await expect(page.getByText('No encontramos este torneo')).toBeVisible()
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Es solo para invitados' })).toBeVisible()
+  await expect(page.getByLabel('Mail')).toBeVisible()
+  await expect(page.getByRole('button', { name: /crear cuenta/ })).toHaveCount(0)
+})
+
+test('la invitación saluda a su dueño y deja crear la cuenta', async ({ page }) => {
+  await fakeBase(page, { ...torneo, invited: torneo.players[1].id })
+  const code = '0123456789abcdef0123456789abcdef'
+  const asked = page.waitForRequest(r => r.url().includes('/rpc/get_tournament'))
+  await page.goto(`${link}#i=${code}`)
+  expect((await asked).postDataJSON().p_invite).toBe(code)
+  await expect(page.getByText('Esta invitación es para Beto')).toBeVisible()
+  expect(page.url()).toContain('#i=' + code)
+  await page.getByRole('button', { name: 'Sumarme' }).click()
+  await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toBeVisible()
 })
 
 test('sin conexión avisa y sigue probando', async ({ page }) => {

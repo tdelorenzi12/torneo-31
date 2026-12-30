@@ -1,10 +1,10 @@
 # Guía para Claude Code
 
-Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada jugador entra con su mail, responde el cuestionario y carga solo los resultados de sus partidos. Con el link se puede mirar sin cuenta.
+Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada jugador entra con su mail, responde el cuestionario y carga solo los resultados de sus partidos. El torneo es privado: sin invitación o cuenta vinculada no se ve nada.
 
 ## Dónde está cada cosa
 - `src/lib/rules.ts`: reglas puras (sorteo, puntos, campeón, cuentas). Todo cambio de reglas va acá, con su prueba en `rules.test.ts`.
-- `src/lib/db.ts`: Supabase. Todos leen con la función `get_tournament(slug)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams`, `record_result`, `confirm_result` y `pass_referee`. El organizador también carga resultados con `record_result`.
+- `src/lib/db.ts`: Supabase. Los del torneo leen con la función `get_tournament(slug, invitación)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams`, `record_result`, `confirm_result` y `pass_referee`. El organizador también carga resultados con `record_result`.
 - `src/views/Tournament.tsx`: el torneo (`/t/:slug`) y qué se abre encima. `Nav.tsx`: direcciones, transiciones, secciones que se deslizan, pantallas y hojas.
 - `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
 - `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego lo elige el organizador (`games.icon`) y, si no eligió, sale del nombre.
@@ -25,9 +25,11 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora.
 
 - `players.name` es el apodo: lo elige cada uno al sumarse, lo cambia cuando quiere y es lo único que ven los demás. El mail nunca se muestra.
-- Si el organizador ya anotó a los jugadores, al entrar `suggest_player` propone cuál es por su mail ("¿Sos …?") y la persona acepta o elige de la lista. Compara con el apodo y con `player_hints` (nombre y apellido): se carga por SQL, nunca va en el repo y la app no la lee.
+- Solo entra quien el organizador anotó en Jugadores. Cada jugador nace con su código en `player_invites` (lo lee solo el dueño) y se le manda por `/t/:slug#i=<código>` desde Invitar. Sirve hasta que alguien se vincula; Desvincular lo cambia. Un mail en una lista no alcanzaría: nadie verifica los mails al registrarse.
+- `get_tournament` devuelve nulo a quien no es dueño, ni jugador vinculado, ni trae una invitación sin usar, igual que si el torneo no existiera (`Locked`). Toda función nueva que lea datos del torneo tiene que comprobar `is_member`.
+- El dueño es el único que se suma sin invitación, eligiéndose de la lista. `player_hints` quedó sin uso.
 - Selfie: el teléfono la recorta a 256 px (`photo.ts`) y va a `player_photos` con `set_photo`. `get_photos` se pide solo cuando cambia algún `photo_at`. `Face` la muestra sola a partir del contexto `Photos`.
-- Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ve todo el mundo.
+- Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ven todos los del torneo.
 - Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
 - En parejas el sorteo define los cuatro de cada partido. Los equipos los sortea la base al momento de jugar (`draw_teams`), una sola vez y con más chances para quienes se eligieron. Hasta entonces `teams_at` es nulo y los lados no se muestran (`needsTeams`).
 - Avisos al celular: textos y horas están en `push_notices` (se cambian por SQL, sin publicar) y las horas de la pantalla en `NewYear.tsx`. pg_cron llama a `push_tick` cada minuto esa noche; `push_sends` evita repetir y reintenta. En el iPhone solo llegan si la app se agregó al inicio, que además guarda la sesión aparte de Safari. No cambiar `push_key`: dejaría a todos sin avisos.
@@ -43,11 +45,11 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Las secciones reemplazan la dirección (`#tabla`); lo que se abre encima se apila en el historial. Siempre con `go` y `back`.
 - En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
-- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si eligió mirar, si no quiso foto y si ya vio el sorteo. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
+- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto y si ya vio el sorteo. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
-- `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`, salvo `push_info` y `save_push`, que sirven con solo tener el link. `survey_answers`, `player_hints` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
+- `get_tournament` es SECURITY DEFINER a propósito y se puede llamar sin cuenta para abrir una invitación. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers`, `player_hints` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
 

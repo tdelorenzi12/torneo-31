@@ -8,7 +8,7 @@ import { Eve } from './NewYear'
 import { missingStep, drawSeen, Seats } from './Story'
 import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
-type All = Props & { join: () => void; login: () => void }
+type All = Props & { join: () => void }
 
 /** Hoy: arriba, lo único que hay que hacer ahora. Abajo, el día entero como un tablero. */
 export function Today(props: All) {
@@ -30,7 +30,7 @@ function Card({ color = '', title, children, faces, action, onClick, small }: { 
 const pts = (n: number) => `${num(n)} ${n === 1 ? 'punto' : 'puntos'}`
 
 function Now(props: All) {
-  const { s, edit, mine, email, go, join, login } = props
+  const { s, edit, mine, go, join } = props
   const t = s.tournament, state = surveyState(s), missing = missingStep(props)
   const result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   if (result.kind === 'champion') return <Card color="tint-4" title={`¡Ganó ${nameOf(s, result.player.id)}!`} faces={<Face index={indexOf(s, result.player.id)} size={130} crown />} action="Ver la tabla final" onClick={() => go('tabla')}><p>Paga {num(Number(t.discount))}% menos.</p></Card>
@@ -76,9 +76,9 @@ function Now(props: All) {
 
   // Quien mira sin jugar.
   const live = nextUp(s), full = activeOf(s).length >= t.survey_size && !activeOf(s).some(p => !p.linked)
-  if (missing && !full && !s.matches.some(isPlayed)) return <Card color="tint-3" title={email ? '¿Vos también jugás?' : '¿Vas a jugar?'} faces={<Seats s={s} size={48} />} action="Sumarme" onClick={join}><p>Con tu cuenta elegís con quién jugar y cargás tus resultados.</p></Card>
-  if (live.length) return <Card color={tint(s, gameOf(s, live[0]))} small="Para jugar ya" title={gameOf(s, live[0]).name} faces={<div className="faces duo">{peopleOf(live[0]).map(id => <Face key={id} index={indexOf(s, id)} size={64} />)}</div>} action="Ver los partidos" onClick={() => go('partidos')}>{!email && <button className="link" onClick={login}>Juego en este torneo: entrar</button>}</Card>
-  return <Card color="tint-0" title={s.matches.length ? 'Se jugó todo' : 'Todavía no hay partidos'} faces={<Seats s={s} size={48} />}>{!email && <button className="link" onClick={login}>Juego en este torneo: entrar</button>}</Card>
+  if (missing && !full && !s.matches.some(isPlayed)) return <Card color="tint-3" title="¿Vos también jugás?" faces={<Seats s={s} size={48} />} action="Sumarme" onClick={join}><p>Con tu cuenta elegís con quién jugar y cargás tus resultados.</p></Card>
+  if (live.length) return <Card color={tint(s, gameOf(s, live[0]))} small="Para jugar ya" title={gameOf(s, live[0]).name} faces={<div className="faces duo">{peopleOf(live[0]).map(id => <Face key={id} index={indexOf(s, id)} size={64} />)}</div>} action="Ver los partidos" onClick={() => go('partidos')} />
+  return <Card color="tint-0" title={s.matches.length ? 'Se jugó todo' : 'Todavía no hay partidos'} faces={<Seats s={s} size={48} />} />
 }
 
 /** Lo que tiene que hacer quien organiza, si hay algo. */
@@ -86,7 +86,7 @@ function Host({ s, edit, mine, go, save }: Props) {
   if (!edit || s.tournament.closed_at) return null
   const n = activeOf(s).length, undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), r = outcome(s, false, null)
   const dispute = s.matches.find(m => inDispute(m) && gameOf(s, m).enabled && !askOf(m, mine, edit))
-  const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Pasales el link.`, 'Invitar', () => go('invitar')]
+  const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Mandales su invitación.`, 'Invitar', () => go('invitar')]
     : surveyPending(s) || n < 2 ? []
     : dispute ? [`No coinciden en ${gameOf(s, dispute).name}: lo define ${judgeOf(s, dispute)}.`, 'Ver', () => go('partido/' + dispute.id)]
     : undrawn.length ? [`Falta sortear ${names(undrawn.map(g => g.name))}.`, 'Sortear', () => void save(() => redraw(s, undrawn, s.players), 'Sorteado')]

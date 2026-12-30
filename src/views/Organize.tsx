@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { replacePending, run, supabase } from '../lib/db'
+import { useEffect, useState, type FormEvent } from 'react'
+import { invites, replacePending, run, supabase } from '../lib/db'
 import { inDispute, isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
@@ -22,7 +22,7 @@ export function Organize({ section, ...props }: Props & { section: string }) {
     jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
     juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
     cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Respondieron todos', off: 'No se usa' }[surveyState(s)],
-    invitar: 'El link para que todos se sumen',
+    invitar: s.players.some(p => p.active && !p.linked) ? `Faltan entrar ${s.players.filter(p => p.active && !p.linked).length}` : 'Ya entraron todos',
     cierre: t.closed_at ? 'Está cerrado' : 'Cuando quieras coronar al campeón',
   }
   return (
@@ -85,7 +85,7 @@ function Players({ s, save, go }: Props) {
         <div className="line row" key={p.id}>
           <Face index={indexOf(s, p.id)} mood={p.active ? 'happy' : 'sad'} />
           <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}{p.linked && <small className="mute under">Con cuenta</small>}</span>
-          {p.linked && !closed && <Confirm onConfirm={() => save(() => run(supabase.from('players').update({ user_id: null }).eq('id', p.id)), 'Cuenta desvinculada')}>Desvincular</Confirm>}
+          {p.linked && !closed && <Confirm onConfirm={() => save(() => run(supabase.from('players').update({ user_id: null }).eq('id', p.id)), 'Listo: mandale su invitación nueva')}>Desvincular</Confirm>}
           {closed ? null : !p.active ? <button onClick={() => setActive(p, true)}>Volvió</button>
             : inMatch(p) ? <Confirm onConfirm={() => setActive(p, false)}>Se va</Confirm>
             : <Confirm onConfirm={() => save(() => run(supabase.from('players').delete().eq('id', p.id)), 'Quitado')}>Quitar</Confirm>}
@@ -203,15 +203,36 @@ function SurveyAdmin({ s, save, go }: Props) {
   )
 }
 
-function Invite({ s, save }: Props) {
-  const link = publicLink()
-  const share = () => navigator.share ? navigator.share({ title: s.tournament.name, url: link }).catch(() => {}) : save(() => navigator.clipboard.writeText(link), 'Link copiado')
+/** Una invitación por persona: sirve una sola vez y entra como ese jugador. */
+function Invite({ s, save, go }: Props) {
+  const [codes, setCodes] = useState<Record<string, string>>({})
+  const [failed, setFailed] = useState(false)
+  const active = s.players.filter(p => p.active)
+  // Al desvincular a alguien su código cambia: se vuelven a leer.
+  const pending = active.filter(p => !p.linked).map(p => p.id).join()
+  useEffect(() => {
+    let current = true, retry: ReturnType<typeof setTimeout> | undefined
+    const load = () => invites().then(x => { if (current) { setCodes(x); setFailed(false) } }, () => { if (current) { setFailed(true); retry = setTimeout(load, 5000) } })
+    load()
+    return () => { current = false; clearTimeout(retry) }
+  }, [pending])
+  const send = (p: Player) => {
+    const text = `${p.name}, esta es tu invitación para ${s.tournament.name}. Es solo tuya y sirve una sola vez:`, url = `${publicLink()}#i=${codes[p.id]}`
+    if (navigator.share) navigator.share({ text, url }).catch(() => {})
+    else save(() => navigator.clipboard.writeText(`${text} ${url}`), `Invitación de ${p.name} copiada`)
+  }
   return (
     <div className="stack">
-      <p>Con este link todos ven la tabla, los partidos y las cuentas. Para jugar, cada uno entra con su mail, responde el cuestionario y carga solo sus partidos. El resto lo manejás vos.</p>
-      <p className="linkbox">{link}</p>
-      <button className="primary" onClick={share}>Compartir</button>
-      <button onClick={() => save(() => navigator.clipboard.writeText(link), 'Link copiado')}>Copiar link</button>
+      <p>Solo entra quien tiene su invitación. Mandale a cada uno la suya: sirve una sola vez, y nadie más puede ver el torneo.</p>
+      {failed && <p className="error" role="status">No se pudieron cargar las invitaciones. Volvemos a probar solos.</p>}
+      {active.map(p => (
+        <div className="line row" key={p.id}>
+          <Face index={indexOf(s, p.id)} size={40} /><span className="grow">{p.name}</span>
+          {p.linked ? <small>Ya entró</small> : <button className="primary" disabled={!codes[p.id]} aria-label={`Invitar a ${p.name}`} onClick={() => send(p)}>Invitar</button>}
+        </div>
+      ))}
+      {!active.length && <button className="primary" onClick={() => go('jugadores')}>Anotar a los jugadores</button>}
+      <p className="small">Si alguien pierde su contraseña o entró otra persona, tocá Desvincular en <button className="link" onClick={() => go('jugadores')}>Jugadores</button> y mandale la invitación nueva.</p>
     </div>
   )
 }
