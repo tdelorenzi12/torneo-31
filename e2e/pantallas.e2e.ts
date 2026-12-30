@@ -261,18 +261,70 @@ test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momen
   await expect(sheet).toBeVisible()
 })
 
-test('compartir es siempre el ícono solo y abre el menú del celular', async ({ page }) => {
+test.describe('en un celular', () => {
+  test.use({ isMobile: true, hasTouch: true })
+
+  test('compartir es siempre el ícono solo y abre el menú del celular', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { document.title = x.files?.[0]?.name ?? x.text ?? '' } })
+      sessionStorage.setItem('en-el-navegador', '1')
+    })
+    const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+    await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
+    for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1º /], ['#album/foto/' + album.photos[0].id, 'Compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
+      await page.goto(link + '?' + name.length + hash)
+      const button = page.getByRole('button', { name })
+      await expect(button).toHaveText('')
+      await button.click()
+      await expect(page).toHaveTitle(sent)
+    }
+  })
+})
+
+test('se eligen varias fotos y se guardan con el menú del celular, aunque pida otro toque', async ({ page }) => {
   await page.addInitScript(() => {
-    Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { document.title = x.files?.[0]?.name ?? x.text ?? '' } })
     sessionStorage.setItem('en-el-navegador', '1')
+    const w = window as unknown as { shared: string[][] }
+    let first = true
+    w.shared = []
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', { value: async (d: ShareData) => {
+      if (first) { first = false; throw new DOMException('tarde', 'NotAllowedError') }
+      w.shared.push(d.files!.map(f => f.name))
+    } })
   })
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
   await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
-  for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1º /], ['#album/foto/' + album.photos[0].id, 'Guardar o compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
-    await page.goto(link + '?' + name.length + hash)
-    const button = page.getByRole('button', { name })
-    await expect(button).toHaveText('')
-    await button.click()
-    await expect(page).toHaveTitle(sent)
-  }
+  const pedidas: string[] = []
+  page.on('request', r => { if (r.url().includes('/object/fotos/') && !r.url().includes('-m.jpg')) pedidas.push(r.url()) })
+  await page.goto(link + '#galeria')
+  await page.getByRole('region', { name: 'Galería' }).getByRole('button', { name: 'Descargar' }).click()
+  await page.getByRole('region', { name: 'FIFA' }).last().getByRole('button', { name: 'Todas' }).click()
+  await page.locator('.picking').getByRole('button', { name: /Foto de Beto/ }).click()
+  await page.getByRole('button', { name: 'Descargar 2 fotos' }).click()
+  await page.getByRole('button', { name: 'Guardar 2 fotos' }).click()
+  await expect(page.getByText('¡Listo!')).toBeVisible()
+  const shared = await page.evaluate(() => (window as unknown as { shared: string[][] }).shared)
+  expect(shared.map(x => x.length)).toEqual([2])
+  expect(new Set(shared[0]).size).toBe(2)
+  expect(pedidas).toHaveLength(2) // el segundo toque no las vuelve a bajar
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await expect(page.locator('.picking')).toHaveCount(0)
+})
+
+test.describe('en los demás celulares', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' })
+  test('las fotos elegidas se descargan', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+    const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+    await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
+    const names: string[] = []
+    page.on('download', d => names.push(d.suggestedFilename()))
+    await page.goto(link + '#elegir')
+    for (const name of ['La noche', 'FIFA']) await page.locator('.picking').getByRole('button', { name: 'Todas las de ' + name }).click()
+    await page.getByRole('button', { name: 'Descargar 2 fotos' }).click()
+    await expect(page.getByText('¡Listo!')).toBeVisible()
+    await expect.poll(() => names.length).toBe(2)
+    expect(names[0]).toMatch(/^boni-day-2026-12-31-.+\.jpg$/)
+  })
 })

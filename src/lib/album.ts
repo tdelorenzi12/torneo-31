@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Notice, rpc, supabase } from './db'
+import { isApple } from './install'
 import { shrink } from './photo'
 
 /** Una foto de la galería. Sin juego, es de la noche. */
@@ -106,6 +107,39 @@ export async function sendAll(tournament: string, about: About, files: File[], p
       throw new Notice(`${i === 1 ? 'Se sumó 1' : `Se sumaron ${i}`} de ${files.length}. ${e instanceof Notice ? e.message : 'Revisá la conexión y probá con las que faltan.'}`)
     }
   }
+}
+
+/** Junta las fotos enteras para guardarlas, de a tres. Las que este celular ya bajó no se piden de nuevo. */
+export async function gather(tournament: string, shots: Shot[], progress: (n: number) => void): Promise<File[]> {
+  const files: File[] = [], queue = [...shots.entries()]
+  let n = 0
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [i, p] = next, blob = await stubborn(() => photoBlob(fileOf(tournament, p.id)))
+      files[i] = new File([blob], `boni-day-${p.at.slice(0, 10)}-${p.id.slice(-8)}.jpg`, { type: 'image/jpeg' })
+      progress(++n)
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  return files
+}
+
+/** Cuántas entran de una vez en el menú del celular. */
+const PART = 30
+/** Guarda fotos ya bajadas y devuelve las que quedan por guardar: todas, si se cerró el menú o si el celular pide otro toque.
+ * En iPhone y iPad el menú de compartir es el único que las deja en las fotos; en los demás se descargan. */
+export async function saveFiles(files: File[]): Promise<File[]> {
+  const part = files.slice(0, PART)
+  if (isApple() && navigator.canShare?.({ files: part })) {
+    try { await navigator.share({ files: part }); return files.slice(PART) } catch { return files }
+  }
+  for (const [i, file] of files.entries()) {
+    if (i) await new Promise(r => setTimeout(r, 250)) // seguidas, el navegador se saltea algunas
+    const a = document.createElement('a'), url = URL.createObjectURL(file)
+    a.href = url; a.download = file.name; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  }
+  return []
 }
 
 export async function removeShot(tournament: string, id: string) {

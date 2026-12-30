@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
-import { fileOf, photoBlob, removeShot, sendAll, usePhoto, type About, type Album, type Shot } from '../lib/album'
+import { fileOf, gather, removeShot, saveFiles, sendAll, usePhoto, type About, type Album, type Shot } from '../lib/album'
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon, type IconName } from './Icon'
@@ -53,7 +53,7 @@ export function AddPhoto({ s, save, back, game }: Props & { game: string }) {
 }
 
 /** Una miniatura: se baja recién cuando aparece en pantalla. */
-function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => void }) {
+function useThumb(s: Snapshot, p: Shot) {
   const box = useRef<HTMLButtonElement>(null)
   const [seen, setSeen] = useState(false)
   useEffect(() => {
@@ -61,7 +61,11 @@ function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => voi
     io.observe(box.current!)
     return () => io.disconnect()
   }, [])
-  const { url } = usePhoto(fileOf(s.tournament.id, p.id, true), seen)
+  return { box, url: usePhoto(fileOf(s.tournament.id, p.id, true), seen).url }
+}
+
+function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => void }) {
+  const { box, url } = useThumb(s, p)
   return <button ref={box} className="thumb" aria-label={label(s, p)} onClick={() => open('foto/' + p.id)}>{url && <img src={url} alt="" />}</button>
 }
 
@@ -100,7 +104,7 @@ export function Gallery({ s, album, go, above }: All & Over) {
   const some = momentsOf(s, album).filter(m => m.photos.length)
   return (
     <div className="gallery">
-      <div className="album-card cover with-boni"><Boni /><h2>El álbum<br />del 31</h2>{!!album?.photos.length && <span>{count(album.photos.length)}</span>}</div>
+      <div className="album-card cover with-boni"><Boni /><h2>El álbum<br />del 31</h2>{!!album?.photos.length && <><span>{count(album.photos.length)}</span><button className="open row" onClick={() => go('elegir')}><Icon name="descargar" size={20} />Descargar</button></>}</div>
       <div className="moments">
         {!album ? <p role="status">Cargando las fotos…</p> : !some.length ? <Empty /> : some.map(m => (
           <section key={m.id} aria-label={m.name}>
@@ -114,13 +118,14 @@ export function Gallery({ s, album, go, above }: All & Over) {
 }
 
 /** Todas las fotos de un juego, o de la noche. */
-export function AlbumScreen({ s, album, mine, back, only, above, covered }: All & Over & { only: string; covered: boolean }) {
+export function AlbumScreen({ s, album, mine, go, back, only, above, covered }: All & Over & { only: string; covered: boolean }) {
   const one = momentsOf(s, album).find(m => m.id === only)
   return (
     <div className="screen album" inert={covered}>
       <div className="scroll">
         <div className="album-top">
-          <button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button>
+          <div className="row"><button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button><span className="grow" />
+            {!!one?.photos.length && <button className="row" onClick={() => go('elegir/' + one.id)}><Icon name="descargar" size={20} />Descargar</button>}</div>
           <h1>{one?.name ?? 'Galería'}</h1>
         </div>
         <div className="moments">
@@ -128,6 +133,65 @@ export function AlbumScreen({ s, album, mine, back, only, above, covered }: All 
         </div>
       </div>
       {mine && <button className="cam" aria-label="Sumar una foto" onClick={() => above('camara')}><Icon name="fotos" size={32} /></button>}
+    </div>
+  )
+}
+
+function PickThumb({ s, p, on, flip }: { s: Snapshot; p: Shot; on: boolean; flip: () => void }) {
+  const { box, url } = useThumb(s, p)
+  return <button ref={box} className="thumb" aria-label={label(s, p)} aria-pressed={on} onClick={flip}>{url && <img src={url} alt="" />}{on && <span className="tick"><Icon name="listo" size={16} /></span>}</button>
+}
+
+/** Elegir varias y guardarlas. Primero se bajan todas; si el celular tardó y pide otro toque para abrir su menú, el botón queda listo. */
+export function PickPhotos({ s, album, only, back }: { s: Snapshot; album: Album | null; only: string; back: () => void }) {
+  const some = momentsOf(s, album).filter(m => m.photos.length && (!only || m.id === only))
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [files, setFiles] = useState<File[]>([]) // ya bajadas y sin guardar
+  const [n, setN] = useState(0)
+  const [note, setNote] = useState('')
+  const [busy, once] = useOnce()
+  const list = some.flatMap(m => m.photos).filter(p => picked.has(p.id))
+  const flip = (ids: string[], on: boolean) => {
+    setNote(''); setFiles([])
+    setPicked(old => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next })
+  }
+  const keep = () => once(async () => {
+    setNote('')
+    let ready = files
+    if (!ready.length) {
+      setN(0)
+      try { ready = await gather(s.tournament.id, list, setN) }
+      catch { return setNote('No se pudieron bajar todas. Revisá la conexión y probá de nuevo: sigue desde donde quedó.') }
+    }
+    const left = await saveFiles(ready)
+    setFiles(left)
+    if (!left.length) { setPicked(new Set()); setNote('¡Listo!') }
+  })
+  return (
+    <div className="screen album picking">
+      <div className="scroll">
+        <div className="album-top">
+          <button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button>
+          <h1>Elegí las fotos</h1>
+        </div>
+        <div className="moments" inert={busy}>
+          {!album ? <p role="status">Cargando las fotos…</p> : !some.length ? <Empty /> : some.map(m => {
+            const all = m.photos.every(p => picked.has(p.id))
+            return (
+              <section key={m.id} aria-label={m.name}>
+                <div className="row"><Icon name={m.icon} /><h2 className="grow">{m.name}</h2><button className="link" aria-label={`${all ? 'Ninguna' : 'Todas'} las de ${m.name}`} onClick={() => flip(m.photos.map(p => p.id), !all)}>{all ? 'Ninguna' : 'Todas'}</button></div>
+                <div className="grid">{m.photos.map(p => <PickThumb key={p.id} s={s} p={p} on={picked.has(p.id)} flip={() => flip([p.id], !picked.has(p.id))} />)}</div>
+              </section>
+            )
+          })}
+        </div>
+      </div>
+      <div className="pick-foot">
+        {note && <p role="status">{note}</p>}
+        <button className="primary" disabled={busy || !list.length} onClick={keep}>
+          {busy && n < list.length ? `Bajando ${n + 1} de ${list.length}…` : files.length ? `Guardar ${count(files.length)}` : list.length ? `Descargar ${count(list.length)}` : 'Tocá las que quieras'}
+        </button>
+      </div>
     </div>
   )
 }
@@ -187,15 +251,13 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
   }, [back])
 
   const i = Math.min(Math.max(at, 0), list.length - 1), p = first < 0 && at < 0 ? undefined : list[i]
-  const keepIt = (p: Shot) => once(async () => {
-    const blob = await photoBlob(fileOf(s.tournament.id, p.id)).catch(() => null)
-    if (!blob) return
-    const file = new File([blob], `boni-day-${p.at.slice(0, 10)}-${p.id.slice(0, 4)}.jpg`, { type: 'image/jpeg' })
-    // En el celular, el menú de compartir es el que deja guardarla en las fotos.
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(file); a.download = file.name; a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  const canShare = matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })
+  const [failed, setFailed] = useState(false)
+  const keepIt = (p: Shot, share: boolean) => once(async () => {
+    setFailed(false)
+    const files = await gather(s.tournament.id, [p], () => {}).catch(() => null)
+    if (!files) return setFailed(true)
+    await (share ? navigator.share({ files }).catch(() => {}) : saveFiles(files))
   })
   const erase = (p: Shot) => once(async () => { if (await save(() => removeShot(s.tournament.id, p.id), 'Foto borrada') && list.length === 1) back() })
   return (
@@ -209,8 +271,10 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
         <div className="row">
           {p.by && <Face index={indexOf(s, p.by)} size={44} />}
           <p className="grow"><b>{p.by ? nameOf(s, p.by) : 'Alguien que ya no está'}</b><small className="under">{[gameName(s, p), when(p)].filter(Boolean).join(', ')}</small></p>
-          <Share label="Guardar o compartir la foto" disabled={busy} onClick={() => keepIt(p)} />
+          {canShare && <Share label="Compartir la foto" disabled={busy} onClick={() => keepIt(p, true)} />}
+          <button className="round share" aria-label="Descargar la foto" title="Descargar la foto" disabled={busy} onClick={() => keepIt(p, false)}><Icon name="descargar" size={26} /></button>
         </div>
+        {failed && <p role="alert">No se pudo bajar. Revisá la conexión y probá de nuevo.</p>}
         {(edit || (!!mine && p.by === mine)) && <div className="row"><Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm></div>}
       </div>}
     </div>
