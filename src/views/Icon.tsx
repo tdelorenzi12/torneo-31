@@ -4,6 +4,7 @@ import type { Game } from '../lib/types'
 const PATHS = {
   hoy: <path d="M5 21V4M5 5h13l-3 4 3 4H5" />,
   partidos: <><path d="M5 5l9 9M19 5l-9 9" /><path d="M4 16l4 4M20 16l-4 4M6 18l4-4M18 18l-4-4" /></>,
+  fotos: <><path d="M3.500 8h4l1.800-3h5.400l1.800 3h4v11.500h-17z" /><circle cx="12" cy="13.300" r="3.300" /></>,
   tabla: <path d="M4 20v-7h5v7M9 20V6h6v14M15 20v-9h5v9M3 20h18" />,
   cuentas: <><circle cx="12" cy="12" r="9" /><path d="M15 9.2c-.6-1-1.700-1.400-3-1.400-1.700 0-3 .8-3 2.100 0 2.900 6 1.300 6 4.200 0 1.300-1.300 2.100-3 2.100-1.400 0-2.600-.5-3.100-1.500M12 6v12" /></>,
   back: <path d="M15 4l-8 8 8 8" />,

@@ -2,7 +2,7 @@ import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { createPortal, flushSync } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 
-export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['cuentas', 'Cuentas']] as const
+export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['fotos', 'Fotos'], ['tabla', 'Tabla'], ['cuentas', 'Cuentas']] as const
 const isTab = (x: string) => TABS.some(([k]) => k === x)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -18,7 +18,9 @@ export function slide(way: 'next' | 'back', change: () => void) {
 }
 
 type Route = { tab: string; /** Pantalla u hoja abierta encima, o vacío. */ over: string }
-const isSheet = (over: string) => over.startsWith('partido/')
+const isMatch = (over: string) => over.startsWith('partido/')
+/** Lo que se abre encima con su propio movimiento, sin entrar desde la derecha. */
+const isSheet = (over: string) => isMatch(over) || over.startsWith('foto/')
 
 /** Las secciones reemplazan la dirección; lo que se abre encima se apila, así volver (botón o gesto) lo cierra. */
 export function useRoute(parentOf: (over: string) => string) {
@@ -49,7 +51,7 @@ export function useRoute(parentOf: (over: string) => string) {
       return over && !isSheet(over) ? slide('back', show) : show()
     }
     // De un partido a otro no se apila: volver cierra la hoja.
-    if (isSheet(to) && isSheet(over)) history.replaceState({ depth: depth.current }, '', '#' + to)
+    if (isMatch(to) && isMatch(over)) history.replaceState({ depth: depth.current }, '', '#' + to)
     else history.pushState({ depth: ++depth.current }, '', '#' + to)
     const show = () => setRoute({ tab, over: to })
     if (isSheet(to)) show(); else slide('next', show)

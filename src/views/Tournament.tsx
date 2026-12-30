@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAlbum } from '../lib/album'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
 import { asksFor, isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
+import { Gallery, MatchPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
@@ -18,7 +20,7 @@ import { News, Today } from './Today'
 import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string) => over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string) => over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over.startsWith('foto/') ? 'fotos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
 const TITLES: Record<string, string> = { novedades: 'Novedades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
@@ -107,6 +109,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const { tab, over, go, back } = useRoute(parentOf)
   const mine = s.me && s.players.some(p => p.active && p.id === s.me) ? s.me : ''
   const props: Props = { s, edit, save, undo, go, back, mine, email }
+  const album = useAlbum(s.tournament.slug, s.tournament.id, s.album ?? '')
 
   // La entrada se abre sola una vez por visita; después, desde el botón de Hoy.
   const [entry, setEntry] = useState<'auto' | 'open' | 'again' | 'closed'>('auto')
@@ -143,11 +146,11 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   if (over === 'grupos') return <DrawStory {...props} />
 
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length
-  const match = over.startsWith('partido/') ? over.slice(8) : ''
+  const match = over.startsWith('partido/') ? over.slice(8) : '', photo = over.startsWith('foto/') ? over.slice(5) : ''
   const title = TITLES[over] ?? (edit ? OWNER[over] : undefined)
   return (
     <>
-      <div className="shell" inert={!!match || !!title}>
+      <div className="shell" inert={!!match || !!photo || !!title}>
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
@@ -157,6 +160,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
         <Pager tab={tab} onTab={go}>
           <Today {...props} join={join} />
           <Matches {...props} />
+          <Gallery {...props} album={album} />
           <Table {...props} />
           <Money {...props} />
         </Pager>
@@ -169,7 +173,8 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
           : over === 'reparto' ? <Split {...props} />
           : <Organize {...props} section={over} />}
       </Screen>}
-      {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} /></Sheet>}
+      {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} />{ask?.id !== match && <MatchPhotos key={'fotos' + match} {...props} album={album} match={match} />}</Sheet>}
+      {photo && <Viewer key={photo} {...props} album={album} id={photo} />}
     </>
   )
 }
