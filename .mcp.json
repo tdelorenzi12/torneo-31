@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "supabase-lectura": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=qykepftvznrzrbtskgqt&read_only=true"
+    }
+  }
+}
