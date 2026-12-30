@@ -39,7 +39,9 @@ test('quien solo mira recorre las cuatro secciones y las novedades', async ({ pa
   await expect(page.getByRole('button', { name: 'Organizar' })).toHaveCount(0)
 
   await page.goto(link + '#novedades')
-  await expect(page.getByText('Arrancamos a las 15')).toBeVisible()
+  // Hoy también muestra la última novedad, y durante la transición están las dos.
+  await expect(page.getByText('Arrancamos a las 15').last()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Novedades' }).last()).toBeVisible()
 })
 
 test('un link mal copiado lo dice', async ({ page }) => {
