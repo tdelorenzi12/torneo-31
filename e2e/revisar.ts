@@ -63,7 +63,7 @@ export function revisar(c: Celular): string[] {
   }
 
   // Lo que está fijo no puede quedar debajo de la cámara ni de la barra del sistema.
-  for (const el of document.querySelectorAll('nav button, .shell > header > *, .story-top > *, .story-foot > :not(.boni), .screen > .bar > *, .modal .shut, .ny .primary')) {
+  for (const el of document.querySelectorAll('nav button, .shell > header > *, .story-top > *, .story-foot > :not(.boni), .screen > .bar > *, .modal .shut, .ny .primary, .tour > .tip button')) {
     if (!seVe(el) || (H <= 480 && el.closest('.story'))) continue // ahí se desplazan con el resto
     const q = el.getBoundingClientRect()
     if (!q.height) continue
