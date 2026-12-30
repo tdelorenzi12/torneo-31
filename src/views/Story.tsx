@@ -271,11 +271,11 @@ export function DrawStory({ s, mine, back, go }: Props) {
   )
 }
 
-/** Qué tipo de usuario es y qué puede hacer. Administra quien es dueño del torneo. */
+/** Qué tipo de usuario es y qué puede hacer. Organiza quien es dueño del torneo. */
 const Role = ({ edit }: { edit: boolean }) => (
   <div className={`role${edit ? ' admin' : ''}`}>
     <Icon name={edit ? 'corona' : 'control'} size={30} />
-    <span className="grow"><b>{edit ? 'Administrador' : 'Usuario común'}</b><small>{edit ? 'Organizás el torneo y podés cargar cualquier resultado' : 'Cargás los resultados de tus partidos'}</small></span>
+    <span className="grow"><b>{edit ? 'Organizador' : 'Jugador'}</b><small>{edit ? 'Manejás el torneo y podés cargar cualquier resultado' : 'Cargás los resultados de tus partidos'}</small></span>
   </div>
 )
 
