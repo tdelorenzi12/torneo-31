@@ -49,6 +49,7 @@ export const escenas: Escena[] = [
   ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'reparto', 'perfil', 'novedades']
     .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
   { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
+  { nombre: 'organizador: un partido más por persona', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados', '2'] },
   { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
   { nombre: 'organizador: alguien quedó sin partido', datos: faltaAlguien, quien: 'dueño' },
   { nombre: 'organizador: a quién le falta jugar', hash: '#cierre', datos: faltaAlguien, quien: 'dueño' },
