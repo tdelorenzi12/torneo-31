@@ -63,6 +63,7 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
   const free = activeOf(s).filter(p => !p.linked), room = activeOf(s).length < t.survey_size
   const [account, setAccount] = useState<'' | 'up' | 'in'>(login ? 'in' : '')
   const [who, setWho] = useState<Player | 'new' | null>(null)
+  const [guess, setGuess] = useState<string | null>() // quién parece ser por su mail; sin definir mientras se busca
   const [photo, setPhoto] = useState('')
   const [part, setPart] = useState<'foto' | 'apodo'>('foto')
   const [name, setName] = useState('')
@@ -77,6 +78,16 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
   const games = s.games.filter(g => g.enabled)
   const claiming = free.length > 0 && !mine
   const steps = 3 + Number(claiming)
+  const looking = !!email && ready && claiming
+  useEffect(() => {
+    if (!looking) return setGuess(undefined)
+    let current = true
+    const found = (id: string | null) => { if (current) setGuess(g => g === undefined ? id : g) }
+    // Es solo una ayuda: si falla o tarda, elige de la lista.
+    rpc('suggest_player', { p_slug: t.slug }).then(found, () => found(null))
+    const late = setTimeout(() => found(null), 3000)
+    return () => { current = false; clearTimeout(late) }
+  }, [looking, email, t.slug])
   const watch = () => { remember(watching(s), '1'); done() }
 
   if (!email) return account ? (
@@ -107,10 +118,23 @@ export function Welcome(props: Props & { ready: boolean; login?: boolean; redo?:
       <SignOut email={email} />
     </Page>
   )
+  if (claiming && !who && guess === undefined) return <Page color="tint-0" title="Entrando…" />
+  const guessed = free.find(p => p.id === guess)
+  const pick = (p: Player) => slide('next', () => { setWho(p); setName(p.name) })
+  if (claiming && !who && guessed) return (
+    <Page color="tint-0" step={[1, steps]} close={watch} title={`¿Sos ${guessed.name}?`} foot={<>
+      <button className="primary" onClick={() => pick(guessed)}>Sí, soy {guessed.name}</button>
+      <button className="link" onClick={() => slide('next', () => setGuess(null))}>No, soy otro</button>
+    </>}>
+      <p>Nos pareció por tu mail. Después podés cambiar el apodo.</p>
+      <div className="hello"><Face index={indexOf(s, guessed.id)} size={190} /></div>
+      <SignOut email={email} />
+    </Page>
+  )
   if (claiming && !who) return (
     <Page color="tint-0" step={[1, steps]} close={watch} title="¿Quién sos?">
       <p>Quien organiza ya anotó a estas personas.</p>
-      <div className="who">{free.map(p => <button key={p.id} onClick={() => slide('next', () => { setWho(p); setName(p.name) })}><Face index={indexOf(s, p.id)} size={56} />{p.name}</button>)}</div>
+      <div className="who">{free.map(p => <button key={p.id} onClick={() => pick(p)}><Face index={indexOf(s, p.id)} size={56} />{p.name}</button>)}</div>
       {room && <button className="link" onClick={() => slide('next', () => { setWho('new'); setName('') })}>No estoy en la lista</button>}
       <SignOut email={email} />
     </Page>
