@@ -6,7 +6,7 @@ export const torneo = {
   tournament: {
     id: id(1), slug: 'prueba-abcdefghjkmn', name: 'Torneo de prueba', event_date: '2026-12-31', discount: 20, payers: null,
     closed_at: null, tiebreak_challenge: null, tiebreak_winner: null, created_at: '2026-12-30T12:00:00Z',
-    survey_size: 7, survey_done_at: null,
+    survey_size: 7, survey_done_at: null, opened_at: '2026-12-31T12:00:00Z' as string | null,
   },
   games: [
     { id: id(11), name: 'FIFA', team_size: 1, allow_draw: true, rounds: 2, enabled: true, note: '', position: 0 },
@@ -21,7 +21,7 @@ export const torneo = {
   news: [{ id: id(41), body: 'Arrancamos a las 15', created_at: '2026-12-31T14:00:00Z' }],
   expenses: [{ id: id(51), concept: 'Comida', amount: 40000 }],
   album: '2 a',
-  me: null, answered: [], answers: {},
+  me: null, drawn: true, answered: [], answers: {},
 }
 
 // Lo que devuelve get_album(slug): una de un partido y una de la noche.

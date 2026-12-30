@@ -7,6 +7,7 @@ import { Face } from './Face'
 import { AlbumCard } from './Gallery'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { Eve } from './NewYear'
+import { notOpen } from './Waiting'
 import { missingStep, drawSeen, Seats } from './Story'
 import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
@@ -53,9 +54,10 @@ function Now(props: All) {
     }
     if (state === 'open') {
       const slow = activeOf(s).filter(p => !s.answered.includes(p.id))
-      return <Card color="tint-0" title="Ya elegiste" faces={<div className="faces">{slow.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={56} />)}</div>}><p>{slow.length > 1 ? 'Faltan responder' : 'Falta que responda'} {names(slow.map(p => p.name))}. Apenas estén, salen los partidos.</p></Card>
+      return <Card color="tint-0" title="Ya elegiste" faces={<div className="faces">{slow.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={56} />)}</div>}><p>{slow.length > 1 ? 'Faltan responder' : 'Falta que responda'} {names(slow.map(p => p.name))}. {notOpen(s) ? 'Los partidos se sortean cuando des la orden de comenzar.' : 'Apenas estén, salen los partidos.'}</p></Card>
     }
     const day = dayOf(s, mine), next = nextFor(s, mine)
+    if (state === 'done' && !s.matches.length && notOpen(s)) return <Card color="tint-4" title="¡Está todo listo!" faces={<Seats s={s} size={48} />} action="Comenzar el torneo" onClick={() => go('comienzo')}><p>Ya respondieron todos y te están esperando.</p></Card>
     if (state === 'done' && !s.matches.length) return <Card color="tint-0" title="Sorteando los partidos…" />
     if (state === 'done' && !drawSeen(s) && !day.some(isPlayed)) return <Card color="tint-4" title="¡Salieron los partidos!" faces={<Seats s={s} size={48} />} action="Ver quién juega con quién" onClick={() => go('grupos')} />
     if (next) {
@@ -93,6 +95,7 @@ function Host({ s, edit, mine, go, save }: Props) {
   const n = activeOf(s).length, undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), r = outcome(s, false, null)
   const dispute = s.matches.find(m => inDispute(m) && gameOf(s, m).enabled && !askOf(m, mine, edit))
   const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Mandales su invitación.`, 'Invitar', () => go('invitar')]
+    : notOpen(s) ? !mine || surveyState(s) !== 'done' || s.matches.length ? ['Los demás están en la sala de espera hasta que des la orden.', 'Ver', () => go('comienzo')] : []
     : surveyPending(s) || n < 2 ? []
     : dispute ? [`No coinciden en ${gameOf(s, dispute).name}: lo define ${judgeOf(s, dispute)}.`, 'Ver', () => go('partido/' + dispute.id)]
     : undrawn.length ? [`Falta sortear ${names(undrawn.map(g => g.name))}.`, 'Sortear', () => void save(() => redraw(s, undrawn, s.players), 'Sorteado')]

@@ -29,7 +29,7 @@ for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async
     await page.getByText('Sin conexión').waitFor()
   }
   for (const texto of e.tocar ?? []) {
-    await page.locator('button:visible, summary:visible').filter({ hasText: texto }).last().click()
+    await page.locator('button:visible, summary:visible').filter({ hasText: texto }).or(page.getByRole('button', { name: texto, exact: true })).last().click()
     await page.waitForTimeout(100)
   }
   await page.evaluate(() => document.fonts.ready)
