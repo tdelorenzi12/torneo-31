@@ -36,6 +36,7 @@ const pocos = { ...base, album: '0 ', players: players.slice(0, 3).map((x, i) =>
 const abierto = base
 const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
 const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, album: '14 x', matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
+const faltaAlguien = { ...sorteado, news: [], games: games.filter(g => g.name !== 'Dardos') }
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
@@ -49,6 +50,8 @@ export const escenas: Escena[] = [
     .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
   { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
   { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
+  { nombre: 'organizador: alguien quedó sin partido', datos: faltaAlguien, quien: 'dueño' },
+  { nombre: 'organizador: a quién le falta jugar', hash: '#cierre', datos: faltaAlguien, quien: 'dueño' },
   { nombre: 'organizador: jugadores sorteados', hash: '#jugadores', datos: sorteado, quien: 'dueño' },
   { nombre: 'organizador: quitar a alguien', hash: '#jugadores', datos: sorteado, quien: 'dueño', tocar: ['Se va'] },
   { nombre: 'organizador: elegir quién sos', datos: { ...pocos, me: null, players: players.map(x => ({ ...x, linked: false })) }, quien: 'dueño', tocar: ['Sumarme'] },

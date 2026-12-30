@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { invites, replacePending, run, supabase } from '../lib/db'
-import { inDispute, isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
+import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
@@ -286,6 +286,7 @@ function Closing({ s, save, go }: Props) {
         : result.kind === 'open' ? <p>Todavía no hay resultados cargados.</p>
         : now.kind === 'open' && now.pending ? <p>Quedan {now.pending} partidos sin jugar{disputes > 0 && ` o sin definir (${disputes} en discusión)`}. Si cerrás ahora no cuentan, y gana quien tenga el mejor rendimiento.</p>
         : <p>¡Se jugó todo! Al cerrar se corona al campeón.</p>}
+      {!undrawn.length && result.kind !== 'open' && unplayed(s).map(({ game, players }) => <p key={game.id}><b>{game.name}:</b> {players.length === 1 ? 'todavía no jugó' : 'todavía no jugaron'} {names(players.map(p => p.name))}.</p>)}
       <Confirm disabled={result.kind === 'open'} onConfirm={async () => { if (await set({ closed_at: new Date().toISOString() }, 'Torneo cerrado')) go('tabla') }}>Cerrar y coronar</Confirm>
     </div>
   )
