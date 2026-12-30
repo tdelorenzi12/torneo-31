@@ -3,7 +3,7 @@ import { rpc, supabase } from '../lib/db'
 import { hasVotes, surveyState } from '../lib/rules'
 import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
-import { Face } from './Face'
+import { Face, Medal } from './Face'
 import { gameIcon, Icon } from './Icon'
 import { PasteInvite } from './Install'
 import { Login } from './Login'
@@ -190,7 +190,7 @@ export function Locked({ email, invite }: { email: string; invite: boolean }) {
     <Page color="tint-0" title="No estás en este torneo">
       <p>{invite ? 'Esa invitación ya se usó o no sirve.' : 'Esta cuenta no está en la lista, o el link está incompleto.'} Si vas a jugar, pedile tu invitación a quien organiza.</p>
       <PasteInvite />
-      <div className="hello"><Face index={0} mood="sad" size={150} /></div>
+      <div className="hello"><Medal size={170} /></div>
       <SignOut email={email} />
     </Page>
   )

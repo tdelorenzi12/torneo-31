@@ -19,6 +19,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 ## Reglas
 - Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, juegue los partidos que juegue.
 - Un solo partido por persona en cada juego (`rounds` = 1, sin opción en pantalla). Si no da justo, juegan de más los menos posibles y se reparte entre los juegos (`drawGames`). Con 7: 4 partidos en los uno contra uno y 2 en parejas, y uno juega dos.
+- Todos juegan cada juego al menos una vez, con cualquier formato y aunque cambien la gente o los juegos (`todos.test.ts`). Si a alguien le falta partido, Hoy le pide al organizador volver a sortear (`needsRedraw`), y antes de cerrar se ve a quién le falta jugar (`unplayed`). Un juego en parejas necesita cuatro personas.
 - Los juegos son abiertos: se agregan durante el día, tantos como quieran.
 - Hay campeón solo cuando el organizador cierra el torneo, aunque ya se haya jugado todo. No se puede cerrar con juegos sin sortear.
 - Al cerrar gana el mejor rendimiento (logrados / posibles) entre quienes jugaron al menos la mitad de sus partidos.
@@ -56,6 +57,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 ## Diseño
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
 - La portada y las pantallas de instalar llevan de fondo la foto de Boni (`public/boni.webp`, componente `Boni`): sin la otra persona que salía y con los bordes ya transparentes. No se le cambian la cara, el cuerpo ni el gesto. Es pública, como el ícono.
+- El logo de la app es `Medal` (`src/img/medalla.webp`): Boni asomado de un círculo amarillo, elegido por el dueño. Va al cargar, en la lista de torneos y en `Locked`. El personaje con corona es solo de los jugadores. La vista previa del link es `public/vista-previa.jpg`; si cambia la imagen, cambiarle el nombre, porque WhatsApp guarda la vieja.
 - Los textos no nombran marcas ni modelos de celular. Los pasos que necesita solo un tipo de teléfono se muestran solo ahí, hablando de "este celular".
 - La app lleva de la mano: `Welcome` abre sola lo que falta (`missingStep`) y Hoy muestra un solo próximo paso. Antes de sumar un botón a una sección, pensar si no es un paso de Hoy.
 - Actividades (resultados y avisos del organizador) va arriba de todo en Hoy, antes del próximo paso: lo pidió el dueño. Muestra tres y el resto se abre aparte.
@@ -73,6 +75,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 
 ## Cuidado
 - `get_tournament` es SECURITY DEFINER a propósito y se puede llamar sin cuenta para abrir una invitación. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers`, `player_hints`, `photos` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
+- Con mala señal la sesión guardada puede no renovarse, y la librería avisa como si no hubiera cuenta. Eso no es quedar afuera (`hasAccount`): se muestra la carga con "Probar de nuevo", nunca `Locked`. Lo que lee se corta a los 10 segundos (`patient`); lo que guarda, no.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
 

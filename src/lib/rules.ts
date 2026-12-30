@@ -274,6 +274,14 @@ export function needsRedraw(s: Core): Game[] {
   })
 }
 
+/** A quién le falta jugar todavía cada juego que cuenta. Todos tienen que jugar todo al menos una vez. */
+export function unplayed(s: Core): { game: Game; players: Player[] }[] {
+  return s.games.filter(g => g.enabled).map(game => {
+    const done = new Set(s.matches.filter(m => m.game_id === game.id && isPlayed(m)).flatMap(m => [...m.side_a, ...m.side_b]))
+    return { game, players: s.players.filter(p => p.active && !done.has(p.id)) }
+  }).filter(x => x.players.length)
+}
+
 /**
  * Qué jugar ahora. Repasa en orden lo que pasó para que un partido sugerido siga sugerido hasta que se juegue:
  * si no, cargar un resultado podía cambiar los partidos en curso. Sale todo de los datos, así todos ven lo mismo.

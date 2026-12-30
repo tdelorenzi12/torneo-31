@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { direccion, escenas, preludio, respuesta } from './escenas'
 import { album, torneo } from './torneo'
 
 const link = `/t/${torneo.tournament.slug}`
@@ -114,6 +115,32 @@ test('sin conexión avisa y sigue probando', async ({ page }) => {
   await page.route(url => url.hostname !== 'localhost', route => route.abort())
   await page.goto(link)
   await expect(page.getByText('No se pudo cargar')).toBeVisible()
+})
+
+test('quien ya tiene cuenta y abre con mala señal no queda afuera ni esperando sin salida', async ({ page }) => {
+  await fromIcon(page)
+  await page.clock.install({ time: new Date('2026-12-31T18:00:00Z') })
+  // La sesión está vencida y renovarla nunca contesta: es lo que pasa al abrir la app con la señal cortada.
+  await page.addInitScript(() => localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 1, user: { id: 'u', email: 'ana@prueba.com' } })))
+  await fakeBase(page, null)
+  await page.route(/\/auth\/v1\/token/, () => {})
+  await page.goto(link)
+  await expect(page.getByText('Cargando el torneo…')).toBeVisible()
+  await page.clock.runFor(9000)
+  await expect(page.getByRole('button', { name: 'Probar de nuevo' })).toBeVisible()
+  // Pasado el tiempo de todos los intentos, sigue sin saberse quién es: no es lo mismo que no estar invitado.
+  for (let i = 0; i < 12; i++) await page.clock.runFor(10000)
+  await expect(page.getByText('Es solo para invitados')).toHaveCount(0)
+  await expect(page.getByText('No se pudo cargar')).toBeVisible()
+  // Vuelve la señal: entra solo, sin tocar nada.
+  await page.unroute(/\/auth\/v1\/token/)
+  await page.route(/\/auth\/v1\/token/, route => route.fulfill({ json: { access_token: 'a.b.c', refresh_token: 's', token_type: 'bearer', expires_in: 3600, expires_at: 1798750000, user: { id: 'u', email: 'ana@prueba.com' } }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  await page.route(/get_tournament/, route => route.fulfill({ json: { ...torneo, me: torneo.players[0].id }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  // De a poco: si el reloj simulado salta 10 segundos juntos, corta el pedido antes de que llegue la respuesta.
+  await expect(async () => {
+    await page.clock.runFor(3000)
+    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible({ timeout: 100 })
+  }).toPass({ intervals: [50], timeout: 20000 })
 })
 
 test('la entrada pide el mail', async ({ page }) => {
@@ -326,6 +353,31 @@ test.describe('en los demás celulares', () => {
     await expect.poll(() => names.length).toBe(2)
     expect(names[0]).toMatch(/^boni-day-2026-12-31-.+\.jpg$/)
   })
+})
+
+test('si a alguien le falta partido, quien organiza lo ve en Hoy y al sortear entran todos', async ({ page }) => {
+  const e = escenas.find(x => x.nombre === 'organizador: alguien quedó sin partido')!
+  await page.addInitScript(preludio(e, 'sb-base-auth-token'))
+  type M = { game_id: string; side_a: string[]; side_b: string[]; score_a: number | null }
+  const datos = e.datos as { players: { id: string }[]; matches: M[] }
+  let sent: { p_games: string[]; p_matches: M[] } | undefined
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (route.request().url().includes('/rpc/replace_pending')) sent = route.request().postDataJSON()
+    return route.fulfill({ json: respuesta(e, route.request().url()), headers: cors })
+  })
+  await page.routeWebSocket(/base\.invalid/, () => {})
+  await page.goto(direccion(e))
+  const host = page.locator('.host')
+  await expect(host).toContainText('para que jueguen todos')
+  await host.getByRole('button', { name: 'Sortear' }).click()
+  await expect.poll(() => sent?.p_games.length ?? 0).toBeGreaterThan(0)
+  // Contando lo ya jugado, en cada juego sorteado entran los siete.
+  for (const g of sent!.p_games) {
+    const own = [...datos.matches.filter(m => m.score_a !== null), ...sent!.p_matches].filter(m => m.game_id === g)
+    expect([...new Set(own.flatMap(m => [...m.side_a, ...m.side_b]))].sort()).toEqual(datos.players.map(x => x.id).sort())
+  }
 })
 
 test('hasta que empieza, un jugador queda en la sala de espera, y al empezar se abre solo', async ({ page }) => {
