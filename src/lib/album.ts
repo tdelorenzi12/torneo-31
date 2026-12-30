@@ -79,10 +79,12 @@ async function put(file: string, blob: Blob) {
   if (error && !/exist/i.test(error.message)) throw new Error(error.message)
 }
 
-async function send(tournament: string, match: string | null, file: File) {
+/** De qué es la foto: de un partido, de un juego en general o, sin nada, de la noche. */
+export type About = { match?: string; game?: string }
+async function send(tournament: string, about: About, file: File) {
   const { full, thumb } = await shrink(file).catch(() => { throw new Notice('No pudimos abrir esa foto. Probá con otra.') })
   const id = crypto.randomUUID(), big = fileOf(tournament, id), small = fileOf(tournament, id, true)
-  await stubborn(() => rpc('add_photo', { p_id: id, p_tournament: tournament, p_match: match }))
+  await stubborn(() => rpc('add_photo', { p_id: id, p_tournament: tournament, p_match: about.match ?? null, p_game: about.game ?? null }))
   try {
     await stubborn(() => put(big, full))
     await stubborn(() => put(small, thumb))
@@ -95,10 +97,10 @@ async function send(tournament: string, match: string | null, file: File) {
 }
 
 /** Sube de a una. Si algo falla, cuenta cuántas llegaron. */
-export async function sendAll(tournament: string, match: string | null, files: File[], progress: (n: number) => void) {
+export async function sendAll(tournament: string, about: About, files: File[], progress: (n: number) => void) {
   for (const [i, file] of files.entries()) {
     progress(i + 1)
-    try { await send(tournament, match, file) }
+    try { await send(tournament, about, file) }
     catch (e) {
       if (!i) throw e
       throw new Notice(`${i === 1 ? 'Se sumó 1' : `Se sumaron ${i}`} de ${files.length}. ${e instanceof Notice ? e.message : 'Revisá la conexión y probá con las que faltan.'}`)

@@ -60,7 +60,7 @@ as $$ select 500, 70 $$;
 revoke execute on function public.photo_limits() from public, anon, authenticated;
 
 -- Reserva el lugar de una foto antes de subirla. El id lo pone el teléfono, así un reintento no la duplica.
-create function public.add_photo(p_id uuid, p_tournament uuid, p_match uuid default null) returns void
+create function public.add_photo(p_id uuid, p_tournament uuid, p_match uuid default null, p_game uuid default null) returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -83,15 +83,16 @@ begin
   if (select count(*) from public.photos where player_id = v_me) >= l.own then
     raise exception 'No entran más fotos tuyas. Borrá alguna para sumar otra.';
   end if;
+  -- De un partido, de un juego o de la noche. Si justo se borró ese partido o ese juego, la foto queda igual.
+  select id into v_game from public.games where id = p_game and tournament_id = p_tournament;
   if p_match is not null then
-    -- Si justo se sorteó de nuevo, la foto queda igual, como una de la noche.
     select id, game_id into p_match, v_game from public.matches where id = p_match and tournament_id = p_tournament;
   end if;
   insert into public.photos (id, tournament_id, player_id, game_id, match_id) values (p_id, p_tournament, v_me, v_game, p_match);
 end;
 $$;
-revoke execute on function public.add_photo(uuid, uuid, uuid) from public, anon;
-grant execute on function public.add_photo(uuid, uuid, uuid) to authenticated;
+revoke execute on function public.add_photo(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function public.add_photo(uuid, uuid, uuid, uuid) to authenticated;
 
 -- Ya subió: la empiezan a ver todos.
 create function public.finish_photo(p_id uuid) returns void

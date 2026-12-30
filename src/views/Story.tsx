@@ -16,7 +16,8 @@ export const Boni = () => <img className="boni" src="/boni.webp" width={1220} he
 /** Una página de la historia: ocupa toda la pantalla, dice una cosa y tiene un botón para seguir. */
 export function Page({ color, step, back, close, title, children, foot, hero }: { color: string; hero?: ReactNode; step?: [at: number, of: number]; back?: () => void; close?: () => void; title?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
   return (
-    <div className={`story ${color}`}>
+    // Con otro color es otra pantalla: el iPhone vuelve a mirar el color de la barra de estado solo cuando aparece una nueva.
+    <div key={color} className={`story ${color}`}>
       <div className="story-top">
         {step && <div className="steps" role="img" aria-label={`Paso ${step[0] + 1} de ${step[1]}`}>{Array.from({ length: step[1] }, (_, i) => <i key={i} className={i <= step[0] ? 'on' : ''} />)}</div>}
         {(back || close) && <div className="story-bar">

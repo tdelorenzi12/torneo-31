@@ -6,12 +6,12 @@ import { keepPush, pushState } from '../lib/push'
 import { asksFor, isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
-import { Gallery, MatchPhotos, Viewer } from './Gallery'
+import { AddPhoto, AlbumScreen, MatchPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
 import { Money, NewExpense, Split } from './Money'
-import { Pager, Screen, Sheet, slide, useRoute } from './Nav'
+import { layers, Pager, Screen, Sheet, slide, useRoute } from './Nav'
 import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
@@ -20,7 +20,7 @@ import { News, Today } from './Today'
 import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string) => over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over.startsWith('foto/') ? 'fotos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || 'hoy' : over.startsWith('album/') ? 'album' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
 const TITLES: Record<string, string> = { novedades: 'Novedades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
@@ -146,35 +146,38 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   if (over === 'grupos') return <DrawStory {...props} />
 
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length
-  const match = over.startsWith('partido/') ? over.slice(8) : '', photo = over.startsWith('foto/') ? over.slice(5) : ''
-  const title = TITLES[over] ?? (edit ? OWNER[over] : undefined)
+  const [base, top] = layers(over)
+  const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base === 'album' || base.startsWith('album/')
+  const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
+  const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
   return (
     <>
-      <div className="shell" inert={!!match || !!photo || !!title}>
+      <div className="shell" inert={!!over}>
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
             : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}
         </header>
-        <Pager tab={tab} onTab={go}>
+        <Pager tab={tab} onTab={go} camera={mine ? () => go('camara') : undefined}>
           <Today {...props} join={join} album={album} />
           <Matches {...props} />
-          <Gallery {...props} album={album} />
           <Table {...props} />
           <Money {...props} />
         </Pager>
       </div>
-      {title && <Screen key={over} title={title} back={back}>
-        {over === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
-          : over === 'novedades' ? <News {...props} />
-          : over === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
-          : over === 'gasto' ? <NewExpense {...props} />
-          : over === 'reparto' ? <Split {...props} />
-          : <Organize {...props} section={over} />}
+      {shots && <AlbumScreen key={base} {...props} album={album} only={base.slice(6)} above={above} covered={!!top} />}
+      {title && <Screen key={base} title={title} back={back}>
+        {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
+          : base === 'novedades' ? <News {...props} />
+          : base === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
+          : base === 'gasto' ? <NewExpense {...props} />
+          : base === 'reparto' ? <Split {...props} />
+          : <Organize {...props} section={base} />}
       </Screen>}
-      {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} />{ask?.id !== match && <MatchPhotos key={'fotos' + match} {...props} album={album} match={match} />}</Sheet>}
-      {photo && <Viewer key={photo} {...props} album={album} id={photo} />}
+      {match && <Sheet label="Partido" onClose={back}><MatchSheet key={match} {...props} id={match} />{ask?.id !== match && <MatchPhotos key={'fotos' + match} {...props} album={album} match={match} above={above} />}</Sheet>}
+      {photo && <Viewer key={photo} {...props} album={album} id={photo} match={match} only={base.slice(6)} />}
+      {top === 'camara' && mine && <Sheet label="Sumar una foto" onClose={back}><AddPhoto {...props} game={base.slice(6)} /></Sheet>}
     </>
   )
 }

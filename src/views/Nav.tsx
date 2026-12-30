@@ -1,8 +1,8 @@
-import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 
-export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['fotos', 'Fotos'], ['tabla', 'Tabla'], ['cuentas', 'Cuentas']] as const
+export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['cuentas', 'Cuentas']] as const
 const isTab = (x: string) => TABS.some(([k]) => k === x)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -18,9 +18,14 @@ export function slide(way: 'next' | 'back', change: () => void) {
 }
 
 type Route = { tab: string; /** Pantalla u hoja abierta encima, o vacío. */ over: string }
-const isMatch = (over: string) => over.startsWith('partido/')
+/** Una foto en grande o la cámara se abren sobre cualquier cosa, que queda como estaba: "album/fifa/foto/123" es la foto sobre ese álbum. */
+export function layers(over: string): [base: string, top: string] {
+  const m = over.match(/^(?:(.*)\/)?(foto\/[^/]+|camara)$/)
+  return m ? [m[1] ?? '', m[2]] : [over, '']
+}
+const isMatch = (over: string) => over.startsWith('partido/') && !layers(over)[1]
 /** Lo que se abre encima con su propio movimiento, sin entrar desde la derecha. */
-const isSheet = (over: string) => isMatch(over) || over.startsWith('foto/')
+const isSheet = (over: string) => isMatch(over) || !!layers(over)[1]
 
 /** Las secciones reemplazan la dirección; lo que se abre encima se apila, así volver (botón o gesto) lo cierra. */
 export function useRoute(parentOf: (over: string) => string) {
@@ -67,8 +72,8 @@ export function useRoute(parentOf: (over: string) => string) {
   return { ...route, go, back }
 }
 
-/** Las secciones, una al lado de la otra: se pasa deslizando y la barra acompaña al dedo. */
-export function Pager({ tab, onTab, children }: { tab: string; onTab: (tab: string) => void; children: ReactNode }) {
+/** Las secciones, una al lado de la otra: se pasa deslizando y la barra acompaña al dedo. `camera` abre la cámara: sin eso, el botón no está. */
+export function Pager({ tab, onTab, camera, children }: { tab: string; onTab: (tab: string) => void; camera?: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), bar = useRef<HTMLElement>(null)
   const heading = useRef<number | null>(null) // adónde va un desplazamiento pedido desde la barra
   const at = TABS.findIndex(([k]) => k === tab)
@@ -103,12 +108,15 @@ export function Pager({ tab, onTab, children }: { tab: string; onTab: (tab: stri
       <div className="pager" ref={box} onScroll={follow} onTouchStart={() => { heading.current = null }}>
         {Children.map(children, (page, i) => <section className="tab" aria-label={TABS[i][1]} inert={i !== at}><div className="inner">{page}</div></section>)}
       </div>
-      <nav ref={bar} aria-label="Secciones">
+      <nav ref={bar} aria-label="Secciones" className={camera ? 'with-cam' : undefined}>
         <i aria-hidden="true" />
         {TABS.map(([k, label], i) => (
-          <button key={k} aria-current={k === tab ? 'page' : undefined} onClick={() => k === tab ? box.current!.children[i].scrollTo({ top: 0, behavior: calm() ? 'instant' : 'smooth' }) : onTab(k)}>
+          <Fragment key={k}>
+          {camera && i === TABS.length / 2 && <button className="cam" aria-label="Sumar una foto" onClick={camera}><Icon name="fotos" size={32} /></button>}
+          <button aria-current={k === tab ? 'page' : undefined} onClick={() => k === tab ? box.current!.children[i].scrollTo({ top: 0, behavior: calm() ? 'instant' : 'smooth' }) : onTab(k)}>
             <Icon name={k as IconName} />{label}
           </button>
+          </Fragment>
         ))}
       </nav>
     </>

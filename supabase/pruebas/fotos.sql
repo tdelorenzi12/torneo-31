@@ -92,7 +92,9 @@ begin
   assert pg_temp.dice(format('select public.add_photo(%L, %L)', b, t)) like 'No entran más%', 'tope por persona';
   perform public.add_photo(c, t); -- reintentar la última no molesta
   perform pg_temp.entra(2);
-  perform public.add_photo(b, t);
+  perform public.add_photo(b, t, null, pg_temp.id(8));
+  reset role;
+  assert (select game_id = pg_temp.id(8) and match_id is null from public.photos where id = b), 'de un juego, sin partido';
   -- El tope de todos, contando otros torneos.
   reset role;
   insert into public.photos (id, tournament_id) select gen_random_uuid(), pg_temp.id(10) from generate_series(1, 429);

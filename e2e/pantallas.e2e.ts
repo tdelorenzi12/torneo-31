@@ -30,7 +30,7 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
-test('un jugador recorre las cinco secciones y las novedades', async ({ page }) => {
+test('un jugador recorre las cuatro secciones y las novedades', async ({ page }) => {
   await fromIcon(page)
   await page.clock.setFixedTime(new Date('2026-12-31T18:00:00Z')) // hay textos que dependen del día
   await fakeBase(page, { ...torneo, me: torneo.players[0].id })
@@ -40,7 +40,7 @@ test('un jugador recorre las cinco secciones y las novedades', async ({ page }) 
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Fotos', 'La noche'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
+  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
     const section = page.getByRole('region', { name, exact: true })
@@ -192,28 +192,40 @@ test('si el rival cargó un resultado, la pregunta se abre sola; si no coinciden
   await expect(sheet.getByRole('button', { name: 'Fue así', exact: true })).toBeEnabled()
 })
 
-test('las fotos: se filtran, se abren en grande y se vuelve; borrar es de quien la subió', async ({ page }) => {
+test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momento', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
   await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
-  await page.goto(link + '#fotos')
-  const section = page.getByRole('region', { name: 'Fotos', exact: true })
-  await expect(section.locator('.thumb img')).toHaveCount(2)
-  await section.getByRole('button', { name: 'FIFA', exact: true }).click()
-  await expect(section.locator('.thumb')).toHaveCount(1)
-  await section.getByRole('button', { name: /Foto de Ana, FIFA/ }).click()
+  await page.goto(link)
+  await page.getByRole('navigation').getByRole('button', { name: 'Sumar una foto' }).click()
+  const add = page.getByRole('dialog', { name: 'Sumar una foto' })
+  await expect(add.getByRole('button', { name: 'La noche' })).toHaveAttribute('aria-pressed', 'true')
+  await add.getByRole('button', { name: 'FIFA' }).click()
+  await expect(add.getByRole('button', { name: 'FIFA' })).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(add).toHaveCount(0)
+
+  await page.getByRole('button', { name: /El álbum/ }).click()
+  await page.getByRole('region', { name: 'FIFA' }).getByRole('button', { name: /Foto de Ana, FIFA/ }).click()
   const viewer = page.getByRole('dialog', { name: 'Foto' })
   await expect(viewer.getByRole('img', { name: /Foto de Ana/ })).toBeInViewport()
   await expect(viewer.getByRole('button', { name: 'Borrar' })).toBeVisible()
   await page.keyboard.press('ArrowLeft')
   await expect(viewer.getByRole('img', { name: /Foto de Beto/ })).toBeInViewport()
-  await expect(viewer.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
-  await page.goBack()
+  await expect(viewer.getByRole('button', { name: 'Borrar' })).toHaveCount(0) // es de otro
+  await page.keyboard.press('Escape')
   await expect(viewer).toHaveCount(0)
-  await expect(section).toBeInViewport({ ratio: 0.9 })
+  await expect(page.getByRole('region', { name: 'La noche' }).locator('.thumb img')).toHaveCount(1)
+  await page.goBack()
+  await expect(page.locator('.album')).toHaveCount(0)
 
+  // Sobre un partido: al cerrar la foto, la hoja sigue abierta.
   await page.goto(link + '?otro#partido/' + torneo.matches[0].id)
   const sheet = page.getByRole('dialog', { name: 'Partido' })
-  await expect(sheet.locator('.thumb img')).toHaveCount(1)
   await expect(sheet.getByText('Sacar foto')).toBeVisible()
+  await sheet.getByRole('button', { name: /Foto de Ana/ }).click()
+  await expect(viewer.getByText('1 de 1')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(sheet).toBeVisible()
 })
