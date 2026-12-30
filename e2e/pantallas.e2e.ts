@@ -14,7 +14,11 @@ async function fakeBase(page: Page, answer: unknown) {
 }
 
 /** Como si se hubiera abierto desde el ícono de la pantalla de inicio. */
-const fromIcon = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+const fromIcon = (page: Page) => page.addInitScript(() => {
+  Object.defineProperty(navigator, 'standalone', { value: true })
+  // Según el navegador de pruebas, el permiso de avisos arranca negado: acá siempre está sin preguntar.
+  Object.defineProperty(Notification, 'permission', { value: 'default' })
+})
 const code = '0123456789abcdef0123456789abcdef'
 
 test.beforeEach(({ page }) => {
