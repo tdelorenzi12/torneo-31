@@ -468,3 +468,6 @@ export function settleUp(net: Record<string, number>): Transfer[] {
   for (const d of debts) for (const c of dues) pay(d, c)
   return out
 }
+
+/** Mira con una invitación, la suya o la del grupo, y todavía no se sumó. */
+export const isGuest = (s: Snapshot) => !!s.invited || !!s.group

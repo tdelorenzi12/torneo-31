@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { forgetPhotos } from './album'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import { recall } from './memory'
-import type { NewMatch } from './rules'
+import { isGuest, type NewMatch } from './rules'
 import type { Snapshot } from './types'
 
 /** Con la señal cortada un pedido puede no contestar nunca, y todo lo demás espera a que se renueve la sesión.
@@ -135,7 +135,7 @@ export function useTournament(slug: string, invite: string) {
   }, [checkOwner, refresh])
 
   // Las fotos se piden solo cuando alguna cambia, o al sumarse: antes no se podían ver.
-  const inside = !!data && !data.invited
+  const inside = !!data && !isGuest(data)
   const stamp = data?.players.map(p => p.photo_at ? p.id + p.photo_at : '').join() ?? ''
   useEffect(() => {
     if (!inside || !stamp.replace(/,/g, '')) return setPhotos({})
@@ -166,6 +166,13 @@ export async function invites(): Promise<Record<string, string>> {
   const { data, error } = await supabase.from('player_invites').select('player_id, code')
   if (error) throw new Error(error.message)
   return Object.fromEntries(data.map(x => [x.player_id, x.code]))
+}
+
+/** El código del link del grupo. Vacío: está apagado. Solo lo lee el dueño. */
+export async function groupCode(tournament: string): Promise<string> {
+  const { data, error } = await supabase.from('group_invites').select('code').eq('tournament_id', tournament).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.code ?? ''
 }
 
 /** Los que organiza y donde juega. `admin`: puede crear torneos. */

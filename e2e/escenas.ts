@@ -47,6 +47,7 @@ const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 
 const espera = { ...base, tournament: { ...tournament, opened_at: null, survey_size: 7 }, answered: [p[0]], news: [], players: players.map((x, i) => ({ ...x, linked: i % 3 !== 1 })) }
 const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, players }
 const invitado = { ...pocos, me: null, invited: p[5], players }
+const grupo = { ...base, me: null, group: { guess: p[2] }, players: players.map((x, i) => ({ ...x, linked: !i })) }
 const code = '#i=0123456789abcdef0123456789abcdef'
 
 export const escenas: Escena[] = [
@@ -116,6 +117,9 @@ export const escenas: Escena[] = [
   { nombre: 'invitación: ya tengo cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Ya tengo cuenta'] },
   { nombre: 'invitación: foto', hash: code, datos: invitado },
   { nombre: 'invitación: apodo', hash: code, datos: invitado, tocar: ['Prefiero este personaje'] },
+  { nombre: 'link del grupo: portada', hash: code, datos: grupo, quien: 'nadie' },
+  { nombre: 'link del grupo: quién sos', hash: code, datos: grupo },
+  { nombre: 'invitar: cambiar el link del grupo', hash: '#invitar', datos: pocos, quien: 'dueño', tocar: ['Cambiar o apagar el link'] },
   { nombre: 'cargando' },
   { nombre: 'cargando sin señal' },
   { nombre: 'solo para invitados', datos: null, quien: 'nadie', tocar: ['Tengo una invitación'] },
@@ -147,6 +151,7 @@ export function respuesta(e: Escena, url: string): unknown {
   if (url.includes('/rpc/push_info')) return { key: null, phones: 7 }
   if (url.includes('/rest/v1/tournaments')) return e.quien === 'dueño' ? [{ id: tournament.id }] : []
   if (url.includes('/rest/v1/player_invites')) return p.map(x => ({ player_id: x, code: 'a'.repeat(32) }))
+  if (url.includes('/rest/v1/group_invites')) return [{ code: 'b'.repeat(32) }]
   // Inventadas, del largo de las reales: las reales no van al repo.
   if (url.includes('/rpc/get_lobby')) return ['Pensé que venían a jugar y no a comerse todo el asado']
   if (url.includes('/rpc/get_photos')) return {}

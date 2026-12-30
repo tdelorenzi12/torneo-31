@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { invites, replacePending, run, supabase } from '../lib/db'
+import { groupCode, invites, replacePending, run, supabase } from '../lib/db'
 import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
@@ -242,8 +242,44 @@ function SurveyAdmin({ s, save, go }: Props) {
   )
 }
 
-/** Una invitación por persona: sirve una sola vez y entra como ese jugador. */
-function Invite({ s, save, go }: Props) {
+/** Un link para todos: quien lo abre elige su nombre entre los que faltan. Se puede cambiar o apagar. */
+function GroupLink({ s, save }: Props) {
+  const [code, setCode] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [turn, setTurn] = useState(0)
+  const t = s.tournament
+  useEffect(() => {
+    let current = true, retry: ReturnType<typeof setTimeout> | undefined
+    const load = () => groupCode(t.id).then(x => { if (current) { setCode(x); setFailed(false) } }, () => { if (current) { setFailed(true); retry = setTimeout(load, 5000) } })
+    load()
+    return () => { current = false; clearTimeout(retry) }
+  }, [t.id, turn])
+  // El código lo pone la base: cambiarlo es borrar el anterior y crear otro. Aunque falle a la mitad, se vuelve a leer cómo quedó.
+  const off = () => supabase.from('group_invites').delete().eq('tournament_id', t.id), on = () => supabase.from('group_invites').insert({ tournament_id: t.id })
+  const change = async (action: () => Promise<void>, done: string) => { await save(action, done); setTurn(n => n + 1) }
+  const send = () => {
+    const text = `¡Sumate a ${t.name}! Abrí este link en tu celular, instalá la app, creá tu cuenta con tu mail y elegí tu nombre:`, url = `${publicLink()}#i=${code}`
+    if (navigator.share) navigator.share({ text, url }).catch(() => {})
+    else save(() => navigator.clipboard.writeText(`${text} ${url}`), 'Link del grupo copiado')
+  }
+  if (code === null) return failed ? <p className="error" role="status">No se pudo cargar el link del grupo. Volvemos a probar solos.</p> : null
+  if (!code) return <><p>El link del grupo está apagado.</p><button className="primary" onClick={() => change(() => run(on()), 'Link nuevo listo')}>Crear un link para el grupo</button></>
+  return (
+    <>
+      <div className="line row"><span className="grow"><b>Link para el grupo</b><small className="mute under">El mismo para todos</small></span><Share primary label="Compartir el link del grupo" onClick={send} /></div>
+      <p>Cada uno instala la app, crea su cuenta y elige su nombre entre los que faltan. Mandalo solo donde estén los que juegan: quien lo tenga puede ocupar un lugar. Cuando entraron todos, deja de servir.</p>
+      <details className="paste"><summary>Cambiar o apagar el link</summary><div className="stack">
+        <p>El link que ya mandaste deja de servir. Quienes ya entraron siguen adentro.</p>
+        <Confirm onConfirm={() => change(() => run(off(), on()), 'Link nuevo listo: mandalo de nuevo')}>Cambiar el link</Confirm>
+        <Confirm onConfirm={() => change(() => run(off()), 'Link apagado')}>Apagar el link</Confirm>
+      </div></details>
+    </>
+  )
+}
+
+/** El link del grupo y, además, una invitación por persona: sirve una sola vez y entra como ese jugador. */
+function Invite(props: Props) {
+  const { s, save, go } = props
   const [codes, setCodes] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState(false)
   const active = s.players.filter(p => p.active)
@@ -262,7 +298,9 @@ function Invite({ s, save, go }: Props) {
   }
   return (
     <div className="stack">
-      <p className="with-icon">Solo entra quien tiene su invitación. Mandale a cada uno la suya con <Icon name="compartir" size={20} />: le hace instalar la app en su celular, sirve una sola vez, y nadie más puede ver el torneo.</p>
+      {pending && !s.tournament.closed_at && <GroupLink {...props} />}
+      {pending && <h2>O una para cada uno</h2>}
+      {pending && <p className="with-icon">Con <Icon name="compartir" size={20} /> le mandás a cada uno la suya: ya dice quién es y sirve una sola vez.</p>}
       {failed && <p className="error" role="status">No se pudieron cargar las invitaciones. Volvemos a probar solos.</p>}
       {active.map(p => (
         <div className="line row" key={p.id}>
@@ -271,7 +309,7 @@ function Invite({ s, save, go }: Props) {
         </div>
       ))}
       {!active.length && <button className="primary" onClick={() => go('jugadores')}>Anotar a los jugadores</button>}
-      <p className="small">Si alguien pierde su contraseña o entró otra persona, tocá Desvincular en <button className="link" onClick={() => go('jugadores')}>Jugadores</button> y mandale la invitación nueva.</p>
+      <p className="small">Si alguien pierde su contraseña o entró otra persona, tocá Desvincular en <button className="link" onClick={() => go('jugadores')}>Jugadores</button> y mandale su invitación.</p>
     </div>
   )
 }

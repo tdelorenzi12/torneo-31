@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Album } from '../lib/album'
 import { run, supabase } from '../lib/db'
-import { askOf, asksFor, balances, dayOf, inDispute, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
+import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { AlbumCard } from './Gallery'
@@ -21,7 +21,7 @@ export function Today(props: All) {
 
 /** La entrada a Cuentas, con el saldo propio a la vista. */
 function Bills({ s, go }: Props) {
-  if (s.invited) return null
+  if (isGuest(s)) return null
   const mine = s.me ? balances(s, championOf(s), Number(s.tournament.discount))[s.me] ?? 0 : 0
   const total = s.expenses.reduce((sum, x) => x.kind === 'payment' ? sum : sum + x.amount, 0)
   return (
