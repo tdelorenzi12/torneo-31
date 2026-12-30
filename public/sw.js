@@ -12,7 +12,7 @@ self.addEventListener('push', e => {
   let n = {}
   try { n = e.data.json() } catch { /* sin datos: igual hay que mostrar algo, o el iPhone corta los avisos */ }
   e.waitUntil(self.registration.showNotification(n.title || 'Boni Day', {
-    body: n.body || '', tag: n.id, icon: '/icon-512.png', data: { url: n.url || '/' }, lang: 'es-AR', vibrate: [200, 100, 200, 100, 400],
+    body: n.body || '', tag: n.id, icon: '/app-512.png', data: { url: n.url || '/' }, lang: 'es-AR', vibrate: [200, 100, 200, 100, 400],
   }))
 })
 
