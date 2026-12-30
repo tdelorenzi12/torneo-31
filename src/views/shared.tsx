@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { replacePending, run } from '../lib/db'
-import { drawPending, isPlayed } from '../lib/rules'
+import { Notice, replacePending, run } from '../lib/db'
+import { drawPending, isPlayed, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
 /** `undo` permite deshacer la acción desde Partidos. */
 export type Save = (action: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => Promise<boolean>
-export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void; me: string; setMe: (id: string) => void }
+export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void; me: string; setMe: (id: string) => void
+  /** Jugador vinculado a la cuenta, si está en juego. `me` puede ser solo una elección hecha en este teléfono. */
+  mine: string
+  /** Mail de la cuenta que entró, o vacío. */
+  email: string
+}
 
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('es-AR')
 export const num = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
@@ -17,8 +22,7 @@ export const tint = (s: Snapshot, g: Game) => `tint tint-${s.games.findIndex(x =
 /** 1-0 y 0-0 son resultados cargados sin puntaje: se muestra solo quién ganó. */
 export const hasScore = (m: Match) => isPlayed(m) && m.score_a! + m.score_b! > 1
 
-/** Error con un texto propio para mostrar, en vez del aviso general de conexión. */
-export class Notice extends Error {}
+export { Notice }
 
 /** Evita que un doble toque guarde dos veces: mientras corre, ignora los envíos siguientes. */
 export function useOnce() {
@@ -35,11 +39,13 @@ export function useOnce() {
 /** Vuelve a sortear lo pendiente de esos juegos con estos jugadores. Lo jugado queda. */
 export function redraw(s: Snapshot, games: Game[], players: Player[]) {
   if (!games.length) return Promise.resolve()
-  const next = games.flatMap(g => drawPending(g, players, s.matches.filter(m => m.game_id === g.id && isPlayed(m))) ?? [])
+  const next = games.flatMap(g => drawPending(g, players, s.matches.filter(m => m.game_id === g.id && isPlayed(m)), Math.random, s.tournament.survey_done_at ? s.answers : {}) ?? [])
   return run(replacePending(s.tournament.id, games.map(g => g.id), next))
 }
 /** Link para compartir. Las otras direcciones de Vercel pueden pedir iniciar sesión, así que siempre se pasa la pública. */
 export const publicLink = () => (location.hostname.endsWith('.vercel.app') ? 'https://boni-day.vercel.app' : location.origin) + location.pathname
+/** Todavía se espera el cuestionario: sortear ahora lo dejaría sin efecto. */
+export const surveyPending = (s: Snapshot) => ['joining', 'open'].includes(surveyState(s))
 export const isDrawn = (s: Snapshot, g: Game) => s.matches.some(m => m.game_id === g.id)
 
 /** Botón que pide un segundo toque para acciones que no se deshacen solas. */

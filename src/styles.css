@@ -106,3 +106,8 @@ button.turn span { text-decoration: underline; } .turn .what { background: none;
   .page:not([data-tab='tabla']) .toast { left: 10px; translate: none; max-width: calc(100vw - 170px); line-height: 1.2; }
 }
 .block { height: 112px; } .step-2 .block { height: 126px; } .step-1 .block { height: 150px; }
+
+.flat, .sheet form > h2:first-child { margin: 0; } .under { display: block; } .after-title { margin-bottom: 14px; } .turn.step-up { background: var(--sun); box-shadow: 0 4px 0 #b38c00; }
+.play .who button { background: #fff; color: var(--ink); box-shadow: 0 4px 0 var(--d); } .play .who [aria-pressed='true'] { background: var(--sun); outline: 4px solid var(--ink); outline-offset: -4px; } .play .who small { font-size: 13px; line-height: 1.1; }
+.report { background: var(--c); color: var(--t); border-radius: 22px; padding: 16px; margin-bottom: 14px; display: grid; gap: 10px; } .report h2 { margin: 0; } .report details { margin: 0; } .report details p { margin-bottom: 6px; }
+.group { background: #fff; color: var(--ink); border-radius: 16px; padding: 8px 12px; } .group .faces { flex-wrap: nowrap; } .group small { display: block; }

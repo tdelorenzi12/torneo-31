@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { run, supabase, useTournament } from '../lib/db'
+import { rpc, run, supabase, useTournament } from '../lib/db'
 import { isPlayed, nextFor, nextUp, outcome, parseAmount, sameRank, splitExpenses, standings } from '../lib/rules'
 import type { Game, Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
+import { Join, NextStep, Report } from './Join'
 import { NewGame, Organize, SECTIONS } from './Organize'
-import { Confirm, hasScore, indexOf, money, nameOf, Notice, num, publicLink, redraw, side, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, hasScore, indexOf, money, nameOf, Notice, num, publicLink, redraw, side, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 const TABS = [['tabla', 'Tabla'], ['partidos', 'Partidos'], ['cuentas', 'Cuentas'], ['novedades', 'Novedades']] as const
 
 export function TournamentPage({ slug }: { slug: string }) {
-  const { data: s, status, isOwner, changed } = useTournament(slug)
+  const { data: s, status, isOwner, email, changed } = useTournament(slug)
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'tabla')
   const [msg, setMsg] = useState('')
   // Lo último que se puede deshacer. Va fijo en Partidos, no en el aviso: un botón flotante tapa a otros.
@@ -36,12 +37,14 @@ export function TournamentPage({ slug }: { slug: string }) {
         : status === 'offline' ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : 'Cargando el torneo…'}
     </p></div>
   )
-  const props = { s, edit: isOwner, save, go, me: s.players.some(p => p.active && p.id === me) ? me : '', setMe }
+  const playing = (id: string | null) => (id && s.players.some(p => p.active && p.id === id) ? id : '')
+  const mine = playing(s.me)
+  const props: Props = { s, edit: isOwner, save, go, me: mine || playing(me), setMe, mine, email }
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id))
   const total = on.length, left = on.filter(m => !isPlayed(m)).length
   // La barra es igual para todos; organizar va aparte, en su propio botón.
   const organizing = isOwner && (tab === 'organizar' || tab in SECTIONS)
-  const current = organizing || TABS.some(([k]) => k === tab) ? tab : 'tabla'
+  const current = organizing || tab === 'jugar' || tab === 'grupos' || TABS.some(([k]) => k === tab) ? tab : 'tabla'
   return (
     <div className="page" data-tab={current}>
       <header>
@@ -61,6 +64,8 @@ export function TournamentPage({ slug }: { slug: string }) {
           {(current === 'partidos' || current === 'tabla') && <Matches {...props} undo={undo} />}
           {current === 'novedades' && <NewsView {...props} />}
           {current === 'cuentas' && <Expenses {...props} />}
+          {current === 'jugar' && <Join {...props} />}
+          {current === 'grupos' && <Report {...props} draw={() => { const left = s.games.filter(g => g.enabled && !s.matches.some(m => m.game_id === g.id)); save(() => redraw(s, left, s.players), 'Sorteado') }} />}
           {organizing && <Organize {...props} section={current} />}
         </section>
       </main>
@@ -70,7 +75,7 @@ export function TournamentPage({ slug }: { slug: string }) {
 }
 
 /** Lo primero que quiere saber un invitado: cuándo le toca. */
-function MyTurn({ s, me, setMe, go }: Props) {
+function MyTurn({ s, me, mine, setMe, go }: Props) {
   const [choosing, setChoosing] = useState(false)
   const players = s.players.filter(p => p.active)
   if (!players.length || !s.matches.length || s.tournament.closed_at) return null
@@ -92,7 +97,7 @@ function MyTurn({ s, me, setMe, go }: Props) {
         <small>{!next ? `${nameOf(s, me)}, por ahora` : next.now ? `${nameOf(s, me)}, podés jugar ya` : `${nameOf(s, me)}, después te toca`}</small>
         <b>{m ? `${s.games.find(g => g.id === m.game_id)?.name}${mates!.length ? ` con ${side(s, mates!)}` : ''} contra ${side(s, rivals!)}` : 'No te quedan partidos'}</b>
       </button>
-      <button className="link" onClick={() => setChoosing(true)}>Cambiar</button>
+      {!mine && <button className="link" onClick={() => setChoosing(true)}>Cambiar</button>}
     </div>
   )
 }
@@ -146,6 +151,7 @@ function Table(props: Props) {
           </> : t.tiebreak_challenge && <p><b>Prueba:</b> {t.tiebreak_challenge}</p>}
         </div>
       )}
+      <NextStep {...props} />
       <MyTurn {...props} />
       {podium.length > 0 && (
         <ol className="podium" aria-label="Podio">
@@ -186,11 +192,14 @@ function Table(props: Props) {
   )
 }
 
-function Matches({ s, edit, save, go, me, undo }: Props & { undo: { text: string; run: () => Promise<unknown> } | null }) {
+function Matches({ s, edit, save, go, me, mine: linked, undo }: Props & { undo: { text: string; run: () => Promise<unknown> } | null }) {
   const games = s.games.filter(g => g.enabled)
   const [pick, setPick] = useState('ahora')
   const game = games.find(g => g.id === pick)
   const canEdit = edit && !s.tournament.closed_at
+  // El dueño carga todo; el resto, solo los partidos que juega con su cuenta.
+  const canScore = (m: Match) => canEdit || (!s.tournament.closed_at && !!linked && [...m.side_a, ...m.side_b].includes(linked))
+  const waiting = surveyPending(s)
   const mine = pick === 'mios' && !!me
   const list = game ? s.matches.filter(m => m.game_id === game.id)
     : mine ? s.matches.filter(m => [...m.side_a, ...m.side_b].includes(me) && games.some(g => g.id === m.game_id)) : nextUp(s)
@@ -218,14 +227,15 @@ function Matches({ s, edit, save, go, me, undo }: Props & { undo: { text: string
         <div className="stack">
           <h2>{allPlayed ? '¡Se jugó todo!' : 'No hay partidos para jugar'}</h2>
           {canEdit && active < 2 && <button className="primary" onClick={() => go('jugadores')}>Cargar jugadores</button>}
-          {canEdit && active >= 2 && undrawn.length > 0 && <button className="primary" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear {undrawn.map(g => g.name).join(', ')}</button>}
+          {waiting && <><p>Los partidos se sortean cuando todos respondan el cuestionario.</p><button className="primary" onClick={() => go('jugar')}>Ir al cuestionario</button></>}
+          {canEdit && active >= 2 && undrawn.length > 0 && (waiting ? <Confirm onConfirm={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear sin esperar</Confirm> : <button className="primary" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear {undrawn.map(g => g.name).join(', ')}</button>)}
           {canEdit && allPlayed && <><p>¿Sumamos otro juego o coronamos al campeón?</p><button className="primary" onClick={() => setPick('nuevo')}>Agregar otro juego</button><button onClick={() => go('cierre')}>Cerrar y coronar</button></>}
         </div>
       )}
       {game && !list.length && <div className="stack"><p>Todavía no se sorteó {game.name}.</p>
-        {canEdit && (enough(game) ? <button className="primary" onClick={() => draw(game)}>Sortear {game.name}</button> : <p>Hacen falta al menos {game.team_size * 2} jugadores.</p>)}</div>}
-      {pick !== 'nuevo' && main && <PlayCard key={main.id} m={main} s={s} game={gameOf(main)} canEdit={canEdit} save={save} />}
-      {canEdit && undo && <div className="undo row"><span className="grow">{undo.text}</span><button onClick={() => save(undo.run, 'Deshecho')}>Deshacer</button></div>}
+        {waiting ? <p>Se sortea cuando todos respondan el cuestionario.</p> : canEdit && (enough(game) ? <button className="primary" onClick={() => draw(game)}>Sortear {game.name}</button> : <p>Hacen falta al menos {game.team_size * 2} jugadores.</p>)}</div>}
+      {pick !== 'nuevo' && main && <PlayCard key={main.id} m={main} s={s} game={gameOf(main)} canEdit={canScore(main)} edit={edit} save={save} />}
+      {(canEdit || linked) && undo && <div className="undo row"><span className="grow">{undo.text}</span><button onClick={() => save(undo.run, 'Deshecho')}>Deshacer</button></div>}
       {pick !== 'nuevo' && pending.length > 1 && <h2>{game || mine ? `Siguen (${pending.length - 1})` : 'También pueden jugar'}</h2>}
       {pick !== 'nuevo' && pending.filter(m => m !== main).map(m => (
         <button key={m.id} className={`next ${tint(s, gameOf(m))}`} onClick={() => { setOpenId(m.id); scrollTo({ top: 0, behavior: 'smooth' }) }}>
@@ -235,7 +245,8 @@ function Matches({ s, edit, save, go, me, undo }: Props & { undo: { text: string
       {pick === 'ahora' && resting.length > 0 && <p>{resting.length === 1 ? 'Descansa' : 'Descansan'}: {resting.map(p => p.name).join(', ')}.</p>}
       {mine && !list.length && <p>No tenés partidos sorteados.</p>}
       {played.length > 0 && <h2>Jugados</h2>}
-      {played.map(m => <PlayedRow key={m.id} m={m} s={s} game={gameOf(m)} canEdit={canEdit} save={save} />)}
+      {played.map(m => <PlayedRow key={m.id} m={m} s={s} game={gameOf(m)} canEdit={canScore(m)} edit={edit} save={save} />)}
+      {s.tournament.survey_done_at && <button className="link" onClick={() => go('grupos')}>Ver los grupos y qué eligió cada uno</button>}
     </>
   )
 }
@@ -245,7 +256,7 @@ function Side({ s, ids, size, mood }: { s: Snapshot; ids: string[]; size: number
 }
 
 /** Carga de un partido: tocar al que ganó alcanza; el puntaje es opcional. */
-function PlayCard({ m, s, game, canEdit, save, onDone }: { m: Match; s: Snapshot; game: Game; canEdit: boolean; save: Save; onDone?: () => void }) {
+function PlayCard({ m, s, game, canEdit, edit, save, onDone }: { m: Match; s: Snapshot; game: Game; canEdit: boolean; edit: boolean; save: Save; onDone?: () => void }) {
   const [pick, setPick] = useState<'a' | 'b' | 'draw' | null>(null)
   const [detail, setDetail] = useState(hasScore(m))
   const [a, setA] = useState(hasScore(m) ? String(m.score_a) : '')
@@ -255,7 +266,7 @@ function PlayCard({ m, s, game, canEdit, save, onDone }: { m: Match; s: Snapshot
 
   const write = async (score_a: number, score_b: number) => {
     setBusy(true)
-    const ok = await saveScore(s, m, score_a, score_b, save)
+    const ok = await saveScore(s, m, score_a, score_b, save, edit)
     setBusy(false)
     if (ok) onDone?.()
   }
@@ -297,13 +308,15 @@ async function writeScore(id: string, fields: Pick<Match, 'score_a' | 'score_b' 
   if (!data.length) throw new Notice('No se guardó: ese partido se volvió a sortear. Fijate cuál quedó.')
 }
 
-const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save) => save(async () => {
+const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save, edit: boolean) => save(async () => {
+  // Quien no organiza pasa por la base, que comprueba que el partido sea suyo.
+  if (!edit) return rpc('record_result', { p_match: m.id, p_a: score_a, p_b: score_b, p_fix: isPlayed(m) })
   // Corregir conserva la hora original: de ese orden salen los partidos sugeridos.
   await writeScore(m.id, { score_a, score_b, played_at: score_a === null ? null : m.played_at ?? new Date().toISOString() })
   if (s.tournament.tiebreak_winner) await run(supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id))
 }, score_a === null ? 'Resultado borrado' : 'Resultado guardado',
   // Vuelve a como estaba antes de este cambio.
-  () => writeScore(m.id, { score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }))
+  () => !edit ? rpc('record_result', { p_match: m.id, p_a: m.score_a, p_b: m.score_b, p_fix: true }) : writeScore(m.id, { score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }))
 
 /** "Fede le ganó a Ana 3 a 1" */
 function sentence(s: Snapshot, m: Match) {
@@ -313,12 +326,12 @@ function sentence(s: Snapshot, m: Match) {
   return hi === lo ? `${side(s, x)} y ${side(s, y)} empataron${score}` : `${side(s, x)} le ${x.length > 1 ? 'ganaron' : 'ganó'} a ${side(s, y)}${score}`
 }
 
-function PlayedRow({ m, s, game, canEdit, save }: { m: Match; s: Snapshot; game: Game; canEdit: boolean; save: Save }) {
+function PlayedRow({ m, s, game, canEdit, edit, save }: { m: Match; s: Snapshot; game: Game; canEdit: boolean; edit: boolean; save: Save }) {
   const [editing, setEditing] = useState(false)
   if (editing && canEdit) return (
     <div className="stack">
-      <PlayCard m={m} s={s} game={game} canEdit save={save} onDone={() => setEditing(false)} />
-      <div className="row"><button className="grow" onClick={() => setEditing(false)}>Cancelar</button><Confirm onConfirm={() => saveScore(s, m, null, null, save)}>Borrar resultado</Confirm></div>
+      <PlayCard m={m} s={s} game={game} canEdit edit={edit} save={save} onDone={() => setEditing(false)} />
+      <div className="row"><button className="grow" onClick={() => setEditing(false)}>Cancelar</button>{edit && <Confirm onConfirm={() => saveScore(s, m, null, null, save, edit)}>Borrar resultado</Confirm>}</div>
     </div>
   )
   return <div className="line row"><span className="grow">{sentence(s, m)}</span>{canEdit && <button className="link" onClick={() => setEditing(true)}>Corregir</button>}</div>

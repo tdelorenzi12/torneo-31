@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { run, supabase } from '../lib/db'
-import { isPlayed, needsRedraw, outcome } from '../lib/rules'
+import { replacePending, run, supabase } from '../lib/db'
+import { isPlayed, needsRedraw, outcome, surveyState } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
-import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, Notice, publicLink, redraw, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
-export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
+export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', cuestionario: 'Cuestionario', invitar: 'Invitar', cierre: 'Cerrar el torneo' }
 
 /** Todo lo del organizador, una cosa por pantalla. */
 export function Organize({ section, ...props }: Props & { section: string }) {
@@ -14,7 +14,7 @@ export function Organize({ section, ...props }: Props & { section: string }) {
     <>
       <button className="link back" onClick={() => go('organizar')}>Volver a Organizar</button>
       <h2 className="title">{SECTIONS[section]}</h2>
-      {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'invitar' ? <Invite {...props} /> : <Closing {...props} />}
+      {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'cuestionario' ? <SurveyAdmin {...props} /> : section === 'invitar' ? <Invite {...props} /> : <Closing {...props} />}
     </>
   )
   const active = s.players.filter(p => p.active).length
@@ -22,7 +22,8 @@ export function Organize({ section, ...props }: Props & { section: string }) {
   const notes: Record<string, string> = {
     jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
     juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
-    invitar: 'El link para que todos miren',
+    cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Ya están los grupos', off: 'No se usa' }[surveyState(s)],
+    invitar: 'El link para que todos se sumen',
     cierre: t.closed_at ? 'Está cerrado' : 'Cuando quieras coronar al campeón',
   }
   return (
@@ -84,7 +85,8 @@ function Players({ s, save, go }: Props) {
       {s.players.map(p => (
         <div className="line row" key={p.id}>
           <Face index={indexOf(s, p.id)} mood={p.active ? 'happy' : 'sad'} />
-          <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}</span>
+          <span className="grow">{p.name}{!p.active && <small className="mute"> · se fue</small>}{p.linked && <small className="mute under">Con cuenta</small>}</span>
+          {p.linked && !closed && <Confirm onConfirm={() => save(() => run(supabase.from('players').update({ user_id: null }).eq('id', p.id)), 'Cuenta desvinculada')}>Desvincular</Confirm>}
           {closed ? null : !p.active ? <button onClick={() => setActive(p, true)}>Volvió</button>
             : inMatch(p) ? <Confirm onConfirm={() => setActive(p, false)}>Se va</Confirm>
             : <Confirm onConfirm={() => save(() => run(supabase.from('players').delete().eq('id', p.id)), 'Quitado')}>Quitar</Confirm>}
@@ -104,7 +106,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
   const [rounds, setRounds] = useState(2)
   const [draws, setDraws] = useState(false)
   const [busy, once] = useOnce()
-  const active = s.players.filter(p => p.active).length, enough = active >= size * 2
+  const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s)
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
   const add = (e: FormEvent) => {
     e.preventDefault()
@@ -150,7 +152,8 @@ function Games({ s, save, go }: Props) {
       {closed ? <p>El torneo está cerrado. Reabrilo para cambiar los juegos.</p>
         : adding ? <><NewGame s={s} save={save} onDone={() => setAdding(false)} /><button className="link" onClick={() => setAdding(false)}>Cancelar</button></>
         : <button className="primary wide" onClick={() => setAdding(true)}>+ Agregar un juego</button>}
-      {!closed && !adding && active >= 2 && undrawn.length > 0 && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
+      {!closed && !adding && surveyPending(s) && <p>Los partidos se sortean cuando todos respondan el <button className="link" onClick={() => go('cuestionario')}>cuestionario</button>.</p>}
+      {!closed && !adding && active >= 2 && undrawn.length > 0 && !surveyPending(s) && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
       {!closed && !adding && !undrawn.length && s.matches.length > 0 && !s.matches.some(isPlayed) && <button className="wide" onClick={() => go('invitar')}>Todo sorteado: invitar a los demás</button>}
       {s.games.map(g => {
         const all = s.matches.filter(m => m.game_id === g.id), done = all.filter(isPlayed).length
@@ -171,12 +174,37 @@ function Games({ s, save, go }: Props) {
   )
 }
 
+function SurveyAdmin({ s, save, go }: Props) {
+  const t = s.tournament, state = surveyState(s), active = s.players.filter(p => p.active)
+  const set = (f: object, done: string) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)), done)
+  const played = s.matches.some(isPlayed)
+  // Al reabrir se borran los partidos sorteados, que salieron de las respuestas anteriores.
+  const reopen = () => save(async () => {
+    if (s.matches.length) await run(replacePending(t.id, s.games.map(g => g.id), []))
+    await run(supabase.from('tournaments').update({ survey_done_at: null }).eq('id', t.id))
+  }, 'Cuestionario abierto')
+  return (
+    <div className="stack">
+      <p>Cada uno elige con quién quiere jugar cada juego. Cuando responden todos, salen los grupos y vos sorteás los partidos.</p>
+      {(state === 'joining' || state === 'open') && <>
+        <label>¿Cuántos van a jugar?<input key={t.survey_size} type="number" min="2" max="30" inputMode="numeric" defaultValue={t.survey_size} onBlur={e => { const v = Math.min(30, Math.max(2, Math.round(+e.target.value || t.survey_size))); e.target.value = String(v); if (v !== t.survey_size) set({ survey_size: v }, 'Guardado') }} /></label>
+        {state === 'joining' && <p>Hay {active.length} de {t.survey_size}. Si cargás los nombres que faltan en <button className="link" onClick={() => go('jugadores')}>Jugadores</button>, se abre ya mismo.</p>}
+        {active.map(p => <div className="line row" key={p.id}><Face index={indexOf(s, p.id)} size={36} /><span className="grow">{p.name}</span><small>{s.answered.includes(p.id) ? 'Respondió' : p.linked ? 'Falta que responda' : 'Falta que entre'}</small></div>)}
+        {s.answered.length > 0 && <Confirm onConfirm={() => set({ survey_done_at: new Date().toISOString() }, '¡Grupos armados!')}>Armar los grupos con lo que hay</Confirm>}
+      </>}
+      {state === 'done' && <button className="primary" onClick={() => go('grupos')}>Ver los grupos</button>}
+      {(state === 'done' || state === 'off') && !t.closed_at && (played ? <p>Ya hay resultados cargados, así que no se puede volver a abrir.</p>
+        : s.games.some(g => g.enabled) ? <Confirm onConfirm={reopen}>{s.matches.length ? 'Borrar el sorteo y abrir el cuestionario' : 'Volver a abrir el cuestionario'}</Confirm> : <p>Primero agregá un juego.</p>)}
+    </div>
+  )
+}
+
 function Invite({ s, save }: Props) {
   const link = publicLink()
   const share = () => navigator.share ? navigator.share({ title: s.tournament.name, url: link }).catch(() => {}) : save(() => navigator.clipboard.writeText(link), 'Link copiado')
   return (
     <div className="stack">
-      <p>Con este link todos ven la tabla, los partidos y las cuentas, sin crear cuenta. Solo vos podés cargar.</p>
+      <p>Con este link todos ven la tabla, los partidos y las cuentas. Para jugar, cada uno entra con su mail, responde el cuestionario y carga solo sus partidos. El resto lo manejás vos.</p>
       <p className="linkbox">{link}</p>
       <button className="primary" onClick={share}>Compartir</button>
       <button onClick={() => save(() => navigator.clipboard.writeText(link), 'Link copiado')}>Copiar link</button>
