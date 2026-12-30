@@ -291,6 +291,13 @@ export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matche
   return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
 }
 
+/** Juegos que se sumaron después de que esa persona contestó: le falta decir con quién. Lo que le da igual queda guardado vacío. */
+export function newGames(s: Pick<Snapshot, 'tournament' | 'matches' | 'games' | 'answered' | 'answers' | 'drawn'>, id: string): Game[] {
+  const said = s.answers[id], t = s.tournament
+  if (!said || !s.answered.includes(id) || t.opened_at || t.closed_at || s.matches.length || s.drawn) return []
+  return s.games.filter(g => g.enabled && !(g.id in said))
+}
+
 /** Juegos ya sorteados donde a alguien activo le faltan partidos o quedó pendiente alguien que se fue: hay que sortear de nuevo. */
 export function needsRedraw(s: Core): Game[] {
   const active = s.players.filter(p => p.active).map(p => p.id)

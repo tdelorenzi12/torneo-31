@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/db'
 import { pushState } from '../lib/push'
+import { newGames } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { Icon } from './Icon'
 import { Boni, Confetti, missingStep, Page, when } from './Story'
+import { hasVoted, useBallot, votable } from './Votes'
 import { activeOf, indexOf, type Props } from './shared'
 
 /** Todavía no empezó: quien no organiza ve la sala de espera. Lo mismo decide la base (`can_play`). */
@@ -15,6 +17,8 @@ export const notOpen = (s: Snapshot) => s.tournament.opened_at === null
 export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back'> & { join: () => void; /** Quien organiza mira cómo la ven los demás. */ preview?: boolean; offline?: boolean }) {
   const { s, go, join, back, preview, offline } = props
   const all = activeOf(s), here = all.filter(p => p.linked).length, day = when(s.tournament.event_date), step = preview ? '' : missingStep(props)
+  // Los juegos se votan mientras se espera. Quien organiza, desde esta misma pantalla.
+  const { ballot } = useBallot(s), voted = !!ballot && hasVoted(ballot, props.mine), added = newGames(s, props.mine)
   const [turn, setTurn] = useState(0)
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) setTurn(n => n + 1) }, 3600); return () => clearInterval(t) }, [])
   // Las frases las eligió quien organiza y viven en la base. Si el pedido falla, se repite en la vuelta siguiente.
@@ -37,8 +41,9 @@ export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back
         <div className="doing" aria-hidden="true"><b key={turn} className="name">{lines?.length ? lines[turn % lines.length] : 'Preparando todo…'}</b><span className="load"><i key={turn} /></span></div>
         <div className="faces">{all.map((p, i) => p.linked ? <span key={p.id} className="bob" style={{ animationDelay: `${i * 0.18}s` }}><Face index={indexOf(s, p.id)} size={36} /></span> : <span key={p.id} className="seat" />)}</div>
         <p role="status">{offline ? 'Sin conexión: apenas vuelva, seguimos.' : `${here === all.length ? `Ya están los ${here}` : `Ya ${here === 1 ? 'entró' : 'entraron'} ${here} de ${all.length}`}. Cuando arranque el torneo, se abre solo.`}</p>
-        {step === 'preguntas' || step === 'foto' ? <button className="primary" onClick={join}>{step === 'foto' ? 'Ponerme una foto' : 'Elegir con quién jugar'}</button>
-          : !preview && pushState(s.tournament.slug) === 'pedir' && <button className="primary" onClick={() => go('avisos')}>Avisame cuando arranque</button>}
+        {step === 'preguntas' || step === 'foto' ? <button className="primary" onClick={join}>{step === 'foto' ? 'Ponerme una foto' : added.length ? added.length > 1 ? 'Hay juegos nuevos: elegí con quién' : `Elegir con quién jugar al ${added[0].name}` : 'Elegir con quién jugar'}</button>
+          : votable(s).length > 0 && <button className={voted ? '' : 'primary'} onClick={() => go('votar')}>{voted ? 'Ver o cambiar mis votos' : 'Votar los juegos'}</button>}
+        {!step && !preview && pushState(s.tournament.slug) === 'pedir' && <button className={voted ? 'primary' : 'link'} onClick={() => go('avisos')}>Avisame cuando arranque</button>}
       </div>
     </div>
   )

@@ -547,3 +547,83 @@ test('cargar un gasto, que no se repita y anotar un pago', async ({ page }) => {
   await expect(page.getByText('te pagó').first()).toBeVisible()
   expect(sent[4].p_kind).toBe('payment')
 })
+
+/** Una base que guarda votos y propuestas, para dos celulares a la vez. */
+function votacion() {
+  const [ana, beto] = torneo.players, votos: { games: Record<string, Record<string, string>>; ideas: { id: string; name: string; by: string[]; declined: boolean; game: string | null; off: null }[] } = { games: {}, ideas: [] }
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' })), games = [...torneo.games]
+  const dato = { ...torneo, players, games, matches: [] as object[], news: [], drawn: false, answered: players.map(p => p.id),
+    tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: null } }
+  const respuestas: Record<string, Record<string, string[]>> = Object.fromEntries(players.map(p => [p.id, { [games[0].id]: [], [games[1].id]: [beto.id] }]))
+  const abrir = async (page: Page, me: string, dueño: boolean) => {
+    await page.addInitScript(({ user }) => {
+      sessionStorage.setItem('en-el-navegador', '1')
+      localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user }))
+    }, { user: { id: '00000000-0000-4000-8000-000000000099', aud: 'authenticated', email: 'a@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-12-30T12:00:00Z' } })
+    await page.routeWebSocket(/base\.invalid/, () => {})
+    await page.route(url => url.hostname !== 'localhost', route => {
+      const r = route.request(), fn = r.url().split('/').pop()!.split('?')[0], x = r.method() === 'POST' ? r.postDataJSON() : {}
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+      if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      let json: unknown = null
+      if (fn === 'get_tournament') json = { ...dato, me, answers: { [me]: respuestas[me] } }
+      else if (fn === 'get_votes') json = votos
+      else if (fn === 'get_photos') json = {}
+      else if (fn === 'get_lobby') json = ['Una frase']
+      else if (fn === 'tournaments') json = dueño ? [{ id: dato.tournament.id }] : []
+      else if (fn === 'vote_game') { const v = votos.games[x.p_game] ??= {}; if (x.p_vote) v[me] = x.p_vote; else delete v[me] }
+      else if (fn === 'propose_game') votos.ideas.push({ id: '00000000-0000-4000-8000-000000000071', name: x.p_name, by: [me], declined: false, game: null, off: null })
+      else if (fn === 'want_idea') { const i = votos.ideas.find(i => i.id === x.p_idea)!; i.by = x.p_on ? [...i.by, me] : i.by.filter(y => y !== me) }
+      else if (fn === 'games') { json = { id: '00000000-0000-4000-8000-000000000013', note: '', enabled: true, ...x }; games.push(json as typeof games[0]) }
+      else if (fn === 'decide_idea') { const i = votos.ideas.find(i => i.id === x.p_idea)!; i.game = x.p_game ?? null; i.declined = x.p_declined }
+      else if (fn === 'submit_survey') { respuestas[me] = x.p_choices; json = true }
+      else if (fn === 'replace_pending') throw new Error('no se sortea antes de comenzar')
+      return route.fulfill({ json, headers })
+    })
+  }
+  return { ana, beto, votos, games, respuestas, abrir }
+}
+
+test('en la sala de espera se vota y se propone, quien organiza lo suma y a los demás les falta solo esa pregunta', async ({ page, context }) => {
+  const { ana, beto, votos, games, respuestas, abrir } = votacion()
+  await abrir(page, beto.id, false)
+  await page.goto(link)
+  await page.getByRole('button', { name: 'Votar los juegos' }).click()
+  const fifa = page.getByRole('group', { name: 'FIFA' }), metegol = page.getByRole('group', { name: 'Metegol' })
+  await fifa.getByRole('button', { name: 'Está ok' }).click()
+  await fifa.getByRole('button', { name: 'Me gusta' }).click()
+  await metegol.getByRole('button', { name: 'Está ok' }).click()
+  await metegol.getByRole('button', { name: 'Está ok' }).click() // se arrepiente
+  await expect(fifa.getByRole('button', { name: 'Me gusta' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(metegol.getByRole('button', { pressed: true })).toHaveCount(0)
+  await page.getByLabel('Proponé un juego').fill('Truco')
+  await page.getByRole('button', { name: 'Proponer' }).click()
+  await expect(page.getByRole('group', { name: 'Truco' }).getByRole('button', { name: 'Lo pedí yo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Sumar al torneo|Descartar/ })).toHaveCount(0)
+  await expect.poll(() => votos.games).toEqual({ [games[0].id]: { [beto.id]: 'gusta' }, [games[1].id]: {} })
+
+  // Quien organiza entra por la misma sala de espera, vota y además decide.
+  const otro = await context.newPage()
+  await abrir(otro, ana.id, true)
+  await otro.goto(link + '#espera')
+  await otro.getByRole('button', { name: 'Votar los juegos' }).click()
+  await expect(otro.getByText('Votaron 1 de 4.')).toBeVisible()
+  await expect(otro.getByRole('group', { name: 'FIFA' })).toContainText('Les gusta (1): Beto')
+  const truco = otro.getByRole('group', { name: 'Truco' })
+  await truco.getByRole('button', { name: 'Yo también lo quiero' }).click()
+  await expect(truco).toContainText('Lo pidieron 2')
+  await truco.getByRole('button', { name: 'Sumar al torneo' }).click()
+  await otro.getByRole('button', { name: 'Parejas' }).click()
+  await otro.getByRole('button', { name: 'Crear juego' }).click()
+  await expect(otro.getByRole('group', { name: 'Truco' }).getByRole('button', { name: 'Me gusta' })).toBeVisible()
+  expect(games.at(-1)).toMatchObject({ name: 'Truco', team_size: 2 })
+  await otro.close()
+
+  // A quien ya había contestado le aparece solo la pregunta del juego nuevo, y lo anterior queda.
+  await page.goto(link + '?otra')
+  await expect(page.getByRole('heading', { name: '¿Con quién hacés pareja en Truco?' })).toBeVisible()
+  await page.getByRole('button', { name: ana.name }).click()
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await expect(page.getByRole('heading', { name: 'Ya va a comenzar' })).toBeVisible()
+  expect(respuestas[beto.id]).toEqual({ [games[0].id]: [], [games[1].id]: [beto.id], [games[2].id]: [ana.id] })
+})
