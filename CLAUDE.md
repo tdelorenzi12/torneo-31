@@ -5,7 +5,9 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 ## Dónde está cada cosa
 - `src/lib/rules.ts`: reglas puras (sorteo, puntos, campeón, cuentas). Todo cambio de reglas va acá, con su prueba en `rules.test.ts`.
 - `src/lib/db.ts`: Supabase. Todos leen con la función `get_tournament(slug)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams` y `record_result`.
-- `src/views/Home.tsx`: lista de torneos. `Login.tsx`: entrar o crear cuenta. `Join.tsx`: sumarse, cuestionario e informe de quién juega con quién. `src/views/Tournament.tsx`: el torneo (`/t/:slug`): tabla, partidos, cuentas y novedades.
+- `src/views/Tournament.tsx`: el torneo (`/t/:slug`) y qué se abre encima. `Nav.tsx`: direcciones, transiciones, secciones que se deslizan, pantallas y hojas.
+- `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
+- `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego sale del nombre.
 - `src/views/Organize.tsx`: lo del organizador, una cosa por pantalla (jugadores, juegos, cuestionario, invitar, cierre). `Face.tsx`: los personajes.
 - `supabase/migrations/`: esquema. Proyecto `qykepftvznrzrbtskgqt` (São Paulo). Solo quien está en la tabla `admins` crea torneos; se agrega gente por SQL. Las migraciones van antes que el sitio, y el nombre del archivo lleva la versión con la que quedó en la base.
 
@@ -29,10 +31,13 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 
 ## Diseño
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
-- La barra de abajo tiene cuatro secciones iguales para todos. Lo de organizar va en su botón, nunca en la barra.
+- La app lleva de la mano: `Welcome` abre sola lo que falta (`missingStep`) y Hoy muestra un solo próximo paso. Antes de sumar un botón a una sección, pensar si no es un paso de Hoy.
+- Navegación como en el iPhone: cuatro secciones que se pasan deslizando (Hoy, Partidos, Tabla, Cuentas), iguales para todos; las pantallas entran desde la derecha y se vuelve con la flecha o el gesto; un partido se abre en una hoja que se cierra arrastrando. Lo de organizar va en su botón, nunca en la barra.
+- Las secciones reemplazan la dirección (`#tabla`); lo que se abre encima se apila en el historial. Siempre con `go` y `back`.
+- En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
-- "¿Quién sos?" se guarda solo en el teléfono (`localStorage`) y no da permisos (eso sale de `mine`, el jugador vinculado a la cuenta): muestra cuándo te toca y tus partidos.
-- Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va fijo en Partidos.
+- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si eligió mirar, si no quiso foto y si ya vio el sorteo. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
+- Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
 - `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers` no tiene políticas a propósito.

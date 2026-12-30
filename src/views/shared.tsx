@@ -3,10 +3,14 @@ import { Notice, replacePending, rpc, run } from '../lib/db'
 import { drawGames, isPlayed, needsTeams, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
-/** `undo` permite deshacer la acción desde Partidos. */
-export type Save = (action: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => Promise<boolean>
-export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) => void; me: string; setMe: (id: string) => void
-  /** Jugador vinculado a la cuenta, si está en juego. `me` puede ser solo una elección hecha en este teléfono. */
+/** Último resultado que se puede deshacer, y cómo. */
+export type Undo = { match: string; run: () => Promise<unknown> }
+/** Con `done` vacío guarda sin avisar: la pantalla ya muestra lo que pasó. */
+export type Save = (action: () => Promise<unknown>, done?: string, undo?: Undo) => Promise<boolean>
+export type Props = { s: Snapshot; edit: boolean; save: Save; undo: Undo | null
+  /** Va a una sección o abre una pantalla encima; `back` la cierra. */
+  go: (to: string) => void; back: () => void
+  /** Jugador vinculado a la cuenta, si está en juego. */
   mine: string
   /** Mail de la cuenta que entró, o vacío. */
   email: string
@@ -27,6 +31,28 @@ export const tint = (s: Snapshot, g: Game) => `tint tint-${s.games.findIndex(x =
 export const hasScore = (m: Match) => isPlayed(m) && m.score_a! + m.score_b! > 1
 
 export { Notice }
+
+/** Recuerdos de este teléfono. En navegación privada pueden no guardarse, y no pasa nada. */
+export const recall = (key: string) => { try { return localStorage.getItem(key) ?? '' } catch { return '' } }
+export const remember = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* navegación privada */ } }
+
+export const activeOf = (s: Snapshot) => s.players.filter(p => p.active)
+export const gameOf = (s: Snapshot, m: Match) => s.games.find(g => g.id === m.game_id)!
+export const peopleOf = (m: Match) => [...m.side_a, ...m.side_b]
+/** El partido visto por una persona: "contra Ana", "con Juli contra Ana y Tomi", o los otros tres si faltan los equipos. */
+export function facing(s: Snapshot, m: Match, id: string) {
+  if (needsTeams(m)) return `con ${names(peopleOf(m).filter(x => x !== id).map(x => nameOf(s, x)))}`
+  const [us, them] = m.side_a.includes(id) ? [m.side_a, m.side_b] : [m.side_b, m.side_a]
+  const mates = us.filter(x => x !== id)
+  return `${mates.length ? `con ${side(s, mates)} ` : ''}contra ${side(s, them)}`
+}
+/** "Fede le ganó a Ana 3 a 1" */
+export function sentence(s: Snapshot, m: Match) {
+  const [x, y] = m.score_a! >= m.score_b! ? [m.side_a, m.side_b] : [m.side_b, m.side_a]
+  const hi = Math.max(m.score_a!, m.score_b!), lo = Math.min(m.score_a!, m.score_b!)
+  const score = hasScore(m) ? ` ${hi} a ${lo}` : ''
+  return hi === lo ? `${side(s, x)} y ${side(s, y)} empataron${score}` : `${side(s, x)} le ${x.length > 1 ? 'ganaron' : 'ganó'} a ${side(s, y)}${score}`
+}
 
 /** Evita que un doble toque guarde dos veces: mientras corre, ignora los envíos siguientes. */
 export function useOnce() {

@@ -13,7 +13,7 @@ export function Home() {
   return (
     <div className="page narrow">
       <header><div className="faces"><Face index={1} size={64} /><Face index={0} size={84} crown /><Face index={3} size={64} /></div><h1>Boni Day</h1></header>
-      {session === undefined ? <p className="card">Cargando…</p> : session ? <Mine email={session.user.email ?? ''} /> : <div className="card"><Login title="Entrar" hint="Si te invitaron a un torneo, abrí el link que te pasaron: ahí te sumás." /></div>}
+      {session === undefined ? <p className="card">Cargando…</p> : session ? <Mine email={session.user.email ?? ''} /> : <div className="card stack"><h2>Entrar</h2><p className="mute">Si te invitaron a un torneo, abrí el link que te pasaron: ahí te sumás.</p><Login /></div>}
     </div>
   )
 }
