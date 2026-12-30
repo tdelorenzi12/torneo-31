@@ -261,20 +261,24 @@ test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momen
   await expect(sheet).toBeVisible()
 })
 
-test('compartir es siempre el ícono solo y abre el menú del celular', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { document.title = x.files?.[0]?.name ?? x.text ?? '' } })
-    sessionStorage.setItem('en-el-navegador', '1')
+test.describe('en un celular', () => {
+  test.use({ isMobile: true, hasTouch: true })
+
+  test('compartir es siempre el ícono solo y abre el menú del celular', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { document.title = x.files?.[0]?.name ?? x.text ?? '' } })
+      sessionStorage.setItem('en-el-navegador', '1')
+    })
+    const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+    await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
+    for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1º /], ['#album/foto/' + album.photos[0].id, 'Compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
+      await page.goto(link + '?' + name.length + hash)
+      const button = page.getByRole('button', { name })
+      await expect(button).toHaveText('')
+      await button.click()
+      await expect(page).toHaveTitle(sent)
+    }
   })
-  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
-  await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
-  for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1º /], ['#album/foto/' + album.photos[0].id, 'Guardar o compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
-    await page.goto(link + '?' + name.length + hash)
-    const button = page.getByRole('button', { name })
-    await expect(button).toHaveText('')
-    await button.click()
-    await expect(page).toHaveTitle(sent)
-  }
 })
 
 test('se eligen varias fotos y se guardan con el menú del celular, aunque pida otro toque', async ({ page }) => {
