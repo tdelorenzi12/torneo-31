@@ -51,6 +51,7 @@ export function useTournament(slug: string) {
   const [status, setStatus] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading')
   const [isOwner, setIsOwner] = useState(false)
   const [email, setEmail] = useState('')
+  const [photos, setPhotos] = useState<Record<string, string>>({})
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const latest = useRef(0)
   const signedIn = useRef(false)
@@ -102,13 +103,28 @@ export function useTournament(slug: string) {
     return () => sub.subscription.unsubscribe()
   }, [checkOwner, refresh])
 
+  // Las fotos se piden solo cuando alguna cambia.
+  const stamp = data?.players.map(p => p.photo_at ? p.id + p.photo_at : '').join() ?? ''
+  useEffect(() => {
+    if (!stamp.replace(/,/g, '')) return setPhotos({})
+    let current = true, retry: ReturnType<typeof setTimeout> | undefined
+    const load = async () => {
+      const { data, error } = await supabase.rpc('get_photos', { p_slug: slug })
+      if (!current) return
+      if (error) retry = setTimeout(load, 10000)
+      else setPhotos(data)
+    }
+    load()
+    return () => { current = false; clearTimeout(retry) }
+  }, [slug, stamp])
+
   /** Después de guardar: refresca acá y avisa a los demás. */
   const changed = useCallback(async () => {
     channel.current?.send({ type: 'broadcast', event: 'cambio', payload: {} })
     await refresh()
   }, [refresh])
 
-  return { data, status, isOwner, email, changed }
+  return { data, status, isOwner, email, photos, changed }
 }
 
 export type Mine = { admin: boolean; tournaments: { slug: string; name: string; event_date: string | null }[] }

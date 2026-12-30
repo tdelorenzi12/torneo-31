@@ -4,8 +4,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 
 ## Dónde está cada cosa
 - `src/lib/rules.ts`: reglas puras (sorteo, puntos, campeón, cuentas). Todo cambio de reglas va acá, con su prueba en `rules.test.ts`.
-- `src/lib/db.ts`: Supabase. Todos leen con la función `get_tournament(slug)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `submit_survey` y `record_result`.
-- `src/views/Home.tsx`: lista de torneos. `Login.tsx`: entrar o crear cuenta. `Join.tsx`: sumarse, cuestionario e informe de grupos. `src/views/Tournament.tsx`: el torneo (`/t/:slug`): tabla, partidos, cuentas y novedades.
+- `src/lib/db.ts`: Supabase. Todos leen con la función `get_tournament(slug)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams` y `record_result`.
+- `src/views/Home.tsx`: lista de torneos. `Login.tsx`: entrar o crear cuenta. `Join.tsx`: sumarse, cuestionario e informe de quién juega con quién. `src/views/Tournament.tsx`: el torneo (`/t/:slug`): tabla, partidos, cuentas y novedades.
 - `src/views/Organize.tsx`: lo del organizador, una cosa por pantalla (jugadores, juegos, cuestionario, invitar, cierre). `Face.tsx`: los personajes.
 - `supabase/migrations/`: esquema. Proyecto `qykepftvznrzrbtskgqt` (São Paulo). Solo quien está en la tabla `admins` crea torneos; se agrega gente por SQL. Las migraciones van antes que el sitio.
 
@@ -19,8 +19,11 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Solo FIFA admite empates (editable por juego).
 - "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora.
 
+- `players.name` es el apodo: lo elige cada uno al sumarse, lo cambia cuando quiere y es lo único que ven los demás. El mail nunca se muestra.
+- Selfie: el teléfono la recorta a 256 px (`photo.ts`) y va a `player_photos` con `set_photo`. `get_photos` se pide solo cuando cambia algún `photo_at`. `Face` la muestra sola a partir del contexto `Photos`.
 - Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ve todo el mundo.
-- Los grupos no se guardan: `groupsFor` los calcula de las respuestas y da lo mismo en todos los teléfonos. Si son impares hay un grupo de tres que rota. En uno contra uno los votos dan prioridad a esos duelos (`drawVoted`). Los votos no cambian cuántos partidos juega cada uno.
+- Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
+- En parejas el sorteo define los cuatro de cada partido. Los equipos los sortea la base al momento de jugar (`draw_teams`), una sola vez y con más chances para quienes se eligieron. Hasta entonces `teams_at` es nulo y los lados no se muestran (`needsTeams`).
 - Un resultado ya cargado no se pisa sin tocar Corregir. Cualquiera de los que juegan ese partido lo puede corregir.
 
 ## Diseño

@@ -152,7 +152,7 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
   for (const m of played) for (const k of pairKeys(m.side_a, m.side_b)) seen0.set(k, (seen0.get(k) ?? 0) + 1)
 
   const start = played.reduce((max, m) => Math.max(max, m.position + 1), 0)
-  if (voted) return drawVoted(game, players, left, seen0, start, rnd, answers)
+  if (voted) return drawVoted(game, left, seen0, start, rnd, answers)
   let best: NewMatch[] = [], bestCost = Infinity
   for (let attempt = 0; attempt < 200 && bestCost > 0; attempt++) {
     const rest = new Map(left), seen = new Map(seen0), out: NewMatch[] = []
@@ -181,21 +181,21 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
  * Sorteo con cuestionario: parte de uno al azar y va cambiando personas de lugar mientras mejore.
  * Los cambios nunca tocan cuántos partidos juega cada uno.
  */
-function drawVoted(game: Game, players: Player[], left: Map<string, number>, seen0: Map<string, number>, start: number, rnd: () => number, answers: Answers): NewMatch[] {
+function drawVoted(game: Game, left: Map<string, number>, seen0: Map<string, number>, start: number, rnd: () => number, answers: Answers): NewMatch[] {
   const size = game.team_size, need = size * 2
-  const group = new Map(size === 2 ? groupsFor(game, players, answers).flatMap((g, i) => g.map(id => [id, i] as const)) : [])
   const key = (x: string, y: string) => [x, y].sort().join()
   const costOf = (slots: string[]) => {
     const seen = new Map(seen0)
     let cost = 0
-    const add = (k: string, each: (times: number) => number) => { const n = seen.get(k) ?? 0; cost += each(n); seen.set(k, n + 1) }
     for (let i = 0; i < slots.length; i += need) {
       const m = slots.slice(i, i + need)
       cost += (need - new Set(m).size) * 1000 // nadie dos veces en el mismo partido
-      if (size === 2) {
-        for (const [x, y] of [[m[0], m[1]], [m[2], m[3]]]) add('p' + key(x, y), n => (group.get(x) === group.get(y) ? n * 0.3 : 40 + n * 5))
-        for (const x of m.slice(0, 2)) for (const y of m.slice(2)) add('r' + key(x, y), n => n)
-      } else add('r' + key(m[0], m[1]), n => (n ? n * 12 : -affinity(game, answers, m[0], m[1]))) // el pedido cuenta la primera vez
+      // En parejas cuenta quiénes comparten el partido: los equipos se sortean al jugarlo.
+      for (let x = 0; x < need; x++) for (let y = x + 1; y < need; y++) {
+        const k = 'r' + key(m[x], m[y]), n = seen.get(k) ?? 0
+        cost += n ? n * (size === 2 ? 3 : 12) : -affinity(game, answers, m[x], m[y]) / size // el pedido cuenta la primera vez
+        seen.set(k, n + 1)
+      }
     }
     return cost
   }
@@ -231,69 +231,8 @@ export function affinity(g: Game, answers: Answers, x: string, y: string): numbe
   return a + b + (a && b ? 2 : 0)
 }
 
-/** Azar fijo: el mismo en todos los teléfonos. Solo desempata. */
-function hash(text: string) {
-  let h = 2166136261
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296
-}
-
-/**
- * Parejas de un juego según el cuestionario. Si son impares, queda un grupo de tres que va rotando.
- * Sale todo de las respuestas, así todos ven lo mismo. Si alguien se va o se suma, solo se rearma lo que hace falta.
- */
-export function groupsFor(game: Game, players: Player[], answers: Answers): string[][] {
-  const active = players.filter(p => p.active).map(p => p.id)
-  // Primero con todos los del cuestionario, aunque después se hayan ido: así las demás parejas no cambian.
-  const asked = new Set([...Object.keys(answers), ...Object.keys(answers).flatMap(id => chosen(game, answers, id))])
-  const first = match(game, players.map(p => p.id).filter(id => asked.has(id)), answers)
-  const kept = first.map(g => g.filter(id => active.includes(id)))
-  const groups = kept.filter(g => g.length > 1)
-  const alone = active.filter(id => !groups.some(g => g.includes(id)))
-  if (alone.length === 1) {
-    const pair = groups.filter(g => g.length === 2).sort((a, b) => pull(b) - pull(a))[0]
-    const trio = groups.find(g => g.length === 3)
-    if (trio) groups.push([trio.pop()!, alone[0]])
-    else if (pair) pair.push(alone[0])
-  } else if (alone.length) {
-    // Con un trío de antes y otro nuevo quedarían dos: del primero sale uno y se arma con los sueltos.
-    const trio = alone.length % 2 ? groups.find(g => g.length === 3) : undefined
-    groups.push(...match(game, trio ? [trio.pop()!, ...alone] : alone, answers))
-  }
-  return groups
-  function pull(g: string[]) { return g.reduce((sum, id) => sum + affinity(game, answers, id, alone[0]), 0) }
-}
-
-/** La mejor forma de repartir en parejas (y un trío si son impares), sumando lo que pidió cada uno. */
-function match(game: Game, ids: string[], answers: Answers): string[][] {
-  if (ids.length < 2) return ids.length ? [ids] : []
-  const w = (i: number, j: number) => affinity(game, answers, ids[i], ids[j]) + hash(game.id + [ids[i], ids[j]].sort().join()) * 0.01
-  if (ids.length > 14) { // muchos para probar todo: de a una, la pareja que más se pidió
-    const rest = new Set(ids.map((_, i) => i)), out: string[][] = []
-    const all = ids.flatMap((_, i) => ids.slice(i + 1).map((_, k) => [i, i + 1 + k])).sort((a, b) => w(b[0], b[1]) - w(a[0], a[1]))
-    for (const [i, j] of all) if (rest.has(i) && rest.has(j)) { rest.delete(i); rest.delete(j); out.push([ids[i], ids[j]]) }
-    for (const i of rest) out[out.length - 1].push(ids[i])
-    return out
-  }
-  const memo = new Map<number, { score: number; groups: number[][] }>()
-  const solve = (mask: number): { score: number; groups: number[][] } => {
-    if (!mask) return { score: 0, groups: [] }
-    const known = memo.get(mask)
-    if (known) return known
-    const left = ids.map((_, i) => i).filter(i => mask & (1 << i)), [i, ...others] = left
-    let best = { score: -Infinity, groups: [] as number[][] }
-    const attempt = (g: number[], score: number) => {
-      const rest = solve(g.reduce((m, x) => m & ~(1 << x), mask))
-      if (rest.score + score > best.score) best = { score: rest.score + score, groups: [g, ...rest.groups] }
-    }
-    if (left.length > 1) for (const j of others) attempt([i, j], w(i, j))
-    // En un trío cada par juega junto la mitad de las veces.
-    if (left.length % 2) for (const j of others) for (const k of others) if (j < k) attempt([i, j, k], (w(i, j) + w(i, k) + w(j, k)) / 2)
-    memo.set(mask, best)
-    return best
-  }
-  return solve((1 << ids.length) - 1).groups.map(g => g.map(i => ids[i]))
-}
+/** En parejas, si todavía falta sortear quién juega con quién. */
+export const needsTeams = (m: Match) => m.side_a.length === 2 && !m.teams_at && !isPlayed(m)
 
 /** En qué anda el cuestionario. Si se sortea sin esperarlo, deja de existir. */
 export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matches' | 'games' | 'answered'>): 'joining' | 'open' | 'done' | 'off' {
@@ -301,15 +240,6 @@ export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matche
   if (t.survey_done_at) return 'done'
   if (t.closed_at || s.matches.length || !s.games.some(g => g.enabled)) return 'off'
   return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
-}
-
-/** Pares de un juego uno contra uno que se pidieron, del más pedido al menos. */
-export function duels(game: Game, players: Player[], answers: Answers) {
-  const ids = players.filter(p => p.active).map(p => p.id)
-  return ids.flatMap((x, i) => ids.slice(i + 1).map(y => ({
-    pair: [x, y], weight: affinity(game, answers, x, y),
-    mutual: chosen(game, answers, x).includes(y) && chosen(game, answers, y).includes(x),
-  }))).filter(d => d.weight > 0).sort((a, b) => Number(b.mutual) - Number(a.mutual) || b.weight - a.weight)
 }
 
 /** Juegos ya sorteados donde falta alguien activo o quedó pendiente alguien que se fue: hay que sortear de nuevo. */

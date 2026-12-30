@@ -22,7 +22,7 @@ export function Organize({ section, ...props }: Props & { section: string }) {
   const notes: Record<string, string> = {
     jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
     juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
-    cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Ya están los grupos', off: 'No se usa' }[surveyState(s)],
+    cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Respondieron todos', off: 'No se usa' }[surveyState(s)],
     invitar: 'El link para que todos se sumen',
     cierre: t.closed_at ? 'Está cerrado' : 'Cuando quieras coronar al campeón',
   }
@@ -180,19 +180,20 @@ function SurveyAdmin({ s, save, go }: Props) {
   const played = s.matches.some(isPlayed)
   // Al reabrir se borran los partidos sorteados, que salieron de las respuestas anteriores.
   const reopen = () => save(async () => {
-    if (s.matches.length) await run(replacePending(t.id, s.games.map(g => g.id), []))
+    // Primero se reabre: con el cuestionario terminado y sin partidos, los teléfonos volverían a sortear solos.
     await run(supabase.from('tournaments').update({ survey_done_at: null }).eq('id', t.id))
+    if (s.matches.length) await run(replacePending(t.id, s.games.map(g => g.id), []))
   }, 'Cuestionario abierto')
   return (
     <div className="stack">
-      <p>Cada uno elige con quién quiere jugar cada juego. Cuando responden todos, salen los grupos y vos sorteás los partidos.</p>
+      <p>Cada uno elige con quién quiere jugar cada juego. Cuando responden todos, la app sortea los partidos sola. En parejas, los equipos se sortean al momento de jugar cada partido.</p>
       {(state === 'joining' || state === 'open') && <>
         <label>¿Cuántos van a jugar?<input key={t.survey_size} type="number" min="2" max="30" inputMode="numeric" defaultValue={t.survey_size} onBlur={e => { const v = Math.min(30, Math.max(2, Math.round(+e.target.value || t.survey_size))); e.target.value = String(v); if (v !== t.survey_size) set({ survey_size: v }, 'Guardado') }} /></label>
         {state === 'joining' && <p>Hay {active.length} de {t.survey_size}. Si cargás los nombres que faltan en <button className="link" onClick={() => go('jugadores')}>Jugadores</button>, se abre ya mismo.</p>}
         {active.map(p => <div className="line row" key={p.id}><Face index={indexOf(s, p.id)} size={36} /><span className="grow">{p.name}</span><small>{s.answered.includes(p.id) ? 'Respondió' : p.linked ? 'Falta que responda' : 'Falta que entre'}</small></div>)}
-        {s.answered.length > 0 && <Confirm onConfirm={() => set({ survey_done_at: new Date().toISOString() }, '¡Grupos armados!')}>Armar los grupos con lo que hay</Confirm>}
+        {s.answered.length > 0 && <Confirm onConfirm={() => set({ survey_done_at: new Date().toISOString() }, '¡Listo!')}>Sortear con las respuestas que hay</Confirm>}
       </>}
-      {state === 'done' && <button className="primary" onClick={() => go('grupos')}>Ver los grupos</button>}
+      {state === 'done' && <button className="primary" onClick={() => go('grupos')}>Ver quién juega con quién</button>}
       {(state === 'done' || state === 'off') && !t.closed_at && (played ? <p>Ya hay resultados cargados, así que no se puede volver a abrir.</p>
         : s.games.some(g => g.enabled) ? <Confirm onConfirm={reopen}>{s.matches.length ? 'Borrar el sorteo y abrir el cuestionario' : 'Volver a abrir el cuestionario'}</Confirm> : <p>Primero agregá un juego.</p>)}
     </div>

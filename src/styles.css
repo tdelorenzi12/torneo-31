@@ -110,4 +110,8 @@ button.turn span { text-decoration: underline; } .turn .what { background: none;
 .flat, .sheet form > h2:first-child { margin: 0; } .under { display: block; } .after-title { margin-bottom: 14px; } .turn.step-up { background: var(--sun); box-shadow: 0 4px 0 #b38c00; }
 .play .who button { background: #fff; color: var(--ink); box-shadow: 0 4px 0 var(--d); } .play .who [aria-pressed='true'] { background: var(--sun); outline: 4px solid var(--ink); outline-offset: -4px; } .play .who small { font-size: 13px; line-height: 1.1; }
 .report { background: var(--c); color: var(--t); border-radius: 22px; padding: 16px; margin-bottom: 14px; display: grid; gap: 10px; } .report h2 { margin: 0; } .report details { margin: 0; } .report details p { margin-bottom: 6px; }
+.four { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .four .player { padding: 10px 6px; gap: 6px; } .four .player .name { font-size: 20px; }
 .group { background: #fff; color: var(--ink); border-radius: 16px; padding: 8px 12px; } .group .faces { flex-wrap: nowrap; } .group small { display: block; }
+.pick { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 16px; border-radius: 16px; font: inherit; font-weight: 900; cursor: pointer; background: var(--soft); box-shadow: 0 4px 0 var(--line); position: relative; } .pick.primary { background: var(--bg); box-shadow: 0 5px 0 var(--deep); }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; } .pick:focus-within { outline: 4px solid var(--ink); outline-offset: 2px; }
+.gray { filter: grayscale(1); } .rim > * { stroke-width: 5; }

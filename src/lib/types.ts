@@ -9,10 +9,12 @@ export type Game = {
   id: string; name: string; team_size: 1 | 2; allow_draw: boolean
   rounds: number; enabled: boolean; note: string; position: number
 }
-export type Player = { id: string; name: string; active: boolean; /** Ya tiene cuenta. */ linked?: boolean }
+export type Player = { id: string; name: string; active: boolean; /** Ya tiene cuenta. */ linked?: boolean; /** Cuándo cambió su foto. */ photo_at?: string | null }
 export type Match = {
   id: string; game_id: string; side_a: string[]; side_b: string[]
   score_a: number | null; score_b: number | null; played_at: string | null; position: number
+  /** En parejas, cuándo se sortearon los equipos. Antes de eso, los lados son provisorios. */
+  teams_at?: string | null
 }
 export type News = { id: string; body: string; created_at: string }
 export type Expense = { id: string; concept: string; amount: number }

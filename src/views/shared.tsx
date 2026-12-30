@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Notice, replacePending, run } from '../lib/db'
-import { drawPending, isPlayed, surveyState } from '../lib/rules'
+import { Notice, replacePending, rpc, run } from '../lib/db'
+import { drawPending, isPlayed, needsTeams, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 
 /** `undo` permite deshacer la acción desde Partidos. */
@@ -15,6 +15,10 @@ export type Props = { s: Snapshot; edit: boolean; save: Save; go: (tab: string) 
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('es-AR')
 export const num = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 export const nameOf = (s: Snapshot, id: string) => s.players.find(p => p.id === id)?.name ?? '?'
+/** "Ana, Fede y Tomi" */
+export const names = (xs: string[]) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' y ' + xs.at(-1) : xs[0] ?? ''
+/** "Fede vs. Ana", o los cuatro juntos si faltan sortear los equipos. */
+export const versus = (s: Snapshot, m: Match) => needsTeams(m) ? names([...m.side_a, ...m.side_b].map(id => nameOf(s, id)).sort((a, b) => a.localeCompare(b, 'es'))) : `${side(s, m.side_a)} vs. ${side(s, m.side_b)}`
 export const side = (s: Snapshot, ids: string[]) => ids.map(id => nameOf(s, id)).join(' y ')
 export const indexOf = (s: Snapshot, id: string) => s.players.findIndex(p => p.id === id)
 /** Color de cada juego, por su lugar en la lista. */
@@ -34,6 +38,12 @@ export function useOnce() {
     try { await action() } finally { running.current = false; setBusy(false) }
   }
   return [busy, once] as const
+}
+
+/** Primer sorteo después del cuestionario, desde el teléfono de cualquier jugador. Si otro ya lo hizo, no cambia nada. */
+export function firstDraw(s: Snapshot) {
+  const matches = s.games.filter(g => g.enabled).flatMap(g => drawPending(g, s.players, [], Math.random, s.answers) ?? [])
+  return matches.length ? rpc('first_draw', { p_tournament: s.tournament.id, p_matches: matches }) : Promise.resolve(false)
 }
 
 /** Vuelve a sortear lo pendiente de esos juegos con estos jugadores. Lo jugado queda. */

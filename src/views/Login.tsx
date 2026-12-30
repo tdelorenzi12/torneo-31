@@ -24,9 +24,12 @@ export function Login({ title, hint, first = false }: { title: string; hint: str
         : error.code === 'weak_password' ? 'Usá una contraseña más larga.'
         : error.code === 'email_address_not_authorized' || error.code === 'over_email_send_rate_limit' ? 'No pudimos mandarte el mail para confirmar. Avisale a quien organiza.'
         : `No se pudo entrar (${error.message}).`)
+    } else if (mode === 'up' && data.user?.identities?.length === 0) {
+      // Con confirmación por mail, Supabase no da error si la cuenta ya existe: devuelve un usuario vacío.
+      setMode('in'); setMsg('Ese mail ya tiene cuenta: entrá con tu contraseña.')
     } else if (mode === 'up' && !data.session) {
       setMode('in')
-      setMsg('Te mandamos un mail. Tocá el link para confirmar y después entrá acá. Si el link abre una página que no carga, probá entrar igual: la cuenta suele quedar confirmada.')
+      setMsg('Te mandamos un mail. Tocá el link para confirmar y seguís desde ahí. Si no lo ves, buscalo en correo no deseado.')
     }
   }
 
