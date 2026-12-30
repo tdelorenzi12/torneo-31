@@ -32,7 +32,7 @@ const miDiscusion = m(4, [0], [5], [2, 1], { review: 'disputed', review_at: T(12
 const base = { ...torneo, tournament, games, players, me: p[0], matches: [] as object[], answered: [] as string[], answers: {},
   news: [{ id: id(41), body: 'Arrancamos a las 15 en lo de Hecke: traigan hielo, vasos y la paleta de ping pong', created_at: T(14) }],
   expenses: [{ id: id(51), concept: 'Comida, bebidas y hielo para la noche', amount: 1234567 }, { id: id(52), concept: 'Carbón', amount: 40000 }] }
-const pocos = { ...base, players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
+const pocos = { ...base, album: '0 ', players: players.slice(0, 3).map((x, i) => ({ ...x, linked: !i })) }
 const abierto = base
 const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
 const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, album: '14 x', matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
@@ -43,7 +43,7 @@ const invitado = { ...pocos, me: null, invited: p[5], players }
 const code = '#i=0123456789abcdef0123456789abcdef'
 
 export const escenas: Escena[] = [
-  ...['hoy', 'partidos', 'tabla', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'reparto', 'perfil', 'novedades']
+  ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'reparto', 'perfil', 'novedades']
     .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
   { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
   { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
@@ -56,7 +56,7 @@ export const escenas: Escena[] = [
   { nombre: 'cuestionario: en parejas y con dos elegidos', datos: abierto, tocar: ['Me da igual', 'Me da igual', 'Maximiliano', 'ElChichi'] },
   { nombre: 'cuestionario: último juego', datos: abierto, tocar: ['Me da igual', 'Me da igual', 'Me da igual', 'Me da igual', 'Me da igual'] },
   { nombre: 'hoy: ya elegí', datos: { ...abierto, answered: [p[0]] } },
-  ...['hoy', 'partidos', 'tabla', 'cuentas', 'perfil'].map((hash): Escena => ({ nombre: `jugador, sorteado: ${hash}`, hash: '#' + hash, datos: sorteado })),
+  ...['hoy', 'partidos', 'tabla', 'galeria', 'perfil'].map((hash): Escena => ({ nombre: `jugador, sorteado: ${hash}`, hash: '#' + hash, datos: sorteado })),
   { nombre: 'tabla: mismos puntos', hash: '#tabla', datos: { ...sorteado, matches: [m(0, [0], [1], [1, 0]), m(0, [4], [3], [1, 0]), m(1, [1], [6], [1, 0]), m(1, [2], [5])] } },
   { nombre: 'jugador que ya vio el sorteo', datos: con({ ...jugado, id: id(90), side_a: [p[0]] }) },
   { nombre: 'sin conexión', datos: sorteado, quien: 'dueño' },
@@ -73,15 +73,14 @@ export const escenas: Escena[] = [
   { nombre: 'partido: corregir', hash: '#partido/' + jugadoPar.id, datos: sorteado, quien: 'dueño', tocar: ['Corregir'] },
   { nombre: 'partido: con fotos', hash: '#partido/' + jugadoPar.id, datos: sorteado },
   { nombre: 'cámara: de qué es la foto', hash: '#camara', datos: sorteado },
-  { nombre: 'álbum', hash: '#album', datos: sorteado },
   { nombre: 'álbum: un juego', hash: '#album/' + games[5].id, datos: sorteado },
   { nombre: 'álbum: vacío', hash: '#album/' + games[4].id, datos: sorteado },
-  { nombre: 'álbum: una foto', hash: `#album/foto/${id(204)}`, datos: sorteado },
-  { nombre: 'álbum: una foto propia', hash: `#album/foto/${id(200)}`, datos: sorteado, tocar: ['Borrar'] },
+  { nombre: 'álbum: una foto', hash: `#foto/${id(204)}`, datos: sorteado },
+  { nombre: 'álbum: una foto propia', hash: `#foto/${id(200)}`, datos: sorteado, tocar: ['Borrar'] },
   { nombre: 'partido: confirmar', datos: con(confirmar) },
   { nombre: 'partido: me toca definir', datos: con(discusion) },
   { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
-  ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `terminado: ${hash}`, hash: '#' + hash, datos: { ...final, tournament: { ...final.tournament, tiebreak_winner: p[5] } } })),
+  ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `terminado: ${hash}`, hash: '#' + hash, quien: 'dueño', datos: { ...final, tournament: { ...final.tournament, tiebreak_winner: p[5] } } })),
   { nombre: 'empate en la punta', hash: '#tabla', datos: empate, quien: 'dueño' },
   { nombre: 'invitación: portada', hash: code, datos: invitado, quien: 'nadie' },
   { nombre: 'invitación: crear cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Sumarme'] },

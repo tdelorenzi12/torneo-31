@@ -6,7 +6,7 @@ import { keepPush, pushState } from '../lib/push'
 import { announced, asksFor, isPlayed } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
-import { AddPhoto, AlbumScreen, MatchPhotos, Viewer } from './Gallery'
+import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
 import { MatchSheet, Matches } from './Matches'
@@ -20,10 +20,10 @@ import { News, Today } from './Today'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
-const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || 'hoy' : over.startsWith('album/') ? 'album' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
+const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') ? 'galeria' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
 const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta' }
-const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
+const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
 
 /** El código de la invitación va después del # para que no quede en registros de servidores ni en vistas previas. */
 const inviteInUrl = () => location.hash.match(/^#i=([0-9a-f]{32})$/)?.[1] ?? ''
@@ -167,16 +167,20 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
     go('partido/' + ask.id)
   }, [asked, free, go])
 
+  const [base, top] = layers(over)
+  const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base.startsWith('album/')
+  const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
+  const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
+  // Una dirección vieja, o de una pantalla que no es para esta cuenta: a Hoy, que si no quedaría todo trabado.
+  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !photo && !(top === 'camara' && mine)
+  useEffect(() => { if (lost) go('hoy') }, [lost, go])
+
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
   if (offer && ready && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (over === 'grupos') return <DrawStory {...props} />
 
   const on = s.matches.filter(m => s.games.some(g => g.enabled && g.id === m.game_id)), played = on.filter(isPlayed).length
-  const [base, top] = layers(over)
-  const match = base.startsWith('partido/') ? base.slice(8) : '', shots = base === 'album' || base.startsWith('album/')
-  const photo = top.startsWith('foto/') ? top.slice(5) : '', above = (x: string) => go(base ? `${base}/${x}` : x)
-  const title = TITLES[base] ?? (edit ? OWNER[base] : undefined)
   return (
     <>
       <div className="shell" inert={!!over}>
@@ -190,7 +194,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
           <Today {...props} join={join} album={album} />
           <Matches {...props} />
           <Table {...props} />
-          <Money {...props} />
+          <Gallery {...props} album={album} above={above} />
         </Pager>
       </div>
       {shots && <AlbumScreen key={base} {...props} album={album} only={base.slice(6)} above={above} covered={!!top} />}
@@ -198,6 +202,7 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
         {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} />
           : base === 'novedades' ? <News {...props} />
           : base === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
+          : base === 'cuentas' ? <Money {...props} />
           : base === 'gasto' ? <NewExpense {...props} />
           : base === 'reparto' ? <Split {...props} />
           : <Organize {...props} section={base} />}

@@ -14,7 +14,7 @@ type All = Props & { join: () => void; album: Album | null }
 
 /** Hoy: arriba, las últimas actividades. Después, lo único que hay que hacer ahora y el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Latest {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Board {...props} /></div>
+  return <div className="today"><Latest {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Bills {...props} /><Board {...props} /></div>
 }
 
 function Card({ color = '', title, children, faces, action, onClick, small }: { color?: string; title: string; children?: ReactNode; faces?: ReactNode; action?: string; onClick?: () => void; small?: string }) {
@@ -83,6 +83,9 @@ function Now(props: All) {
   if (live.length) return <Card color={tint(s, gameOf(s, live[0]))} small="Para jugar ya" title={gameOf(s, live[0]).name} faces={<div className="faces duo">{peopleOf(live[0]).map(id => <Face key={id} index={indexOf(s, id)} size={64} />)}</div>} action="Ver los partidos" onClick={() => go('partidos')} />
   return <Card color="tint-0" title={s.matches.length ? 'Se jugó todo' : 'Todavía no hay partidos'} faces={<Seats s={s} size={48} />} />
 }
+
+/** Las cuentas, en prueba: todos ven que existen, pero solo entra quien organiza. La base tampoco les manda los gastos a los demás. */
+const Bills = ({ edit, go }: Props) => <button className="bills row" disabled={!edit} onClick={() => go('cuentas')}><Icon name="cuentas" /><span className="grow">Cuentas</span><small>beta</small></button>
 
 /** Lo que tiene que hacer quien organiza, si hay algo. */
 function Host({ s, edit, mine, go, save }: Props) {
