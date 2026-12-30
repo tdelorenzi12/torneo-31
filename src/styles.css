@@ -221,6 +221,6 @@ nav button { position: relative; background: none; box-shadow: none; padding: 5p
 }
 /* Teléfonos chicos o acostados */
 @media (max-height: 620px) { .story-body h1 { font-size: 32px; } .hello .face { height: auto; max-width: 130px; } } /* Acostado o con el teclado abierto no entra todo: la historia entera se desplaza, botones incluidos. */
-@media (max-height: 480px) { .story, .cover { overflow: hidden auto; } .story > * { flex: none; } .story-body { overflow: visible; mask-image: none; } .cover::after, .boni { display: none; } .hero { flex-basis: 0; } }
+@media (max-height: 480px) { .story, .cover { overflow: hidden auto; } .story > * { flex: none !important; } .story-body { overflow: visible; mask-image: none; } .cover::after, .boni { display: none; } .hero { flex-basis: 0; } }
 @media (max-width: 350px) { .pay { padding: 14px; font-size: 17px; } .pay .pts { font-size: 26px; } .pay .icon { width: 32px; } .now h2, .play h2 { font-size: 30px; } .story-body h1 { font-size: 34px; } .ticket { padding: 10px 8px 14px; } .rank b { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

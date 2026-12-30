@@ -5,7 +5,7 @@ import { celulares, revisar } from './revisar'
 // Cada pantalla en cada tamaño: nada cortado, tapado ni imposible de tocar.
 // FOTOS=carpeta guarda una captura de cada una.
 const fotos = process.env.FOTOS
-test.use({ reducedMotion: 'reduce', deviceScaleFactor: 1 })
+test.use({ reducedMotion: 'reduce', deviceScaleFactor: fotos ? 2 : 1 })
 
 for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async ({ page }) => {
   await page.addInitScript(preludio(e, 'sb-base-auth-token'))

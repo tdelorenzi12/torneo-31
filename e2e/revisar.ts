@@ -39,13 +39,19 @@ export function revisar(c: Celular): string[] {
   }
 
   // Los textos: adentro de la pantalla y de su propia tarjeta o botón, y sin palabras partidas al medio.
+  const puestos: { q: DOMRect; el: Element; en: Element | null }[] = []
+  const marco = (el: Element | null): Element | null => !el || /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : marco(el.parentElement)
   const textos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   while (textos.nextNode()) {
     const nodo = textos.currentNode as Text, el = nodo.parentElement!
     if (!nodo.data.trim() || !seVe(el) || el.closest('script, style')) continue
     const r = document.createRange(); r.selectNodeContents(nodo)
     const caja = el.closest('button, .pick, .card, .now, .player, .ticket, .block, .host, .pay, .toast, .version, .role')?.getBoundingClientRect()
+    const en = marco(el)
     for (const q of r.getClientRects()) {
+      const pisa = puestos.find(o => o.el !== el && o.en === en && Math.min(q.right, o.q.right) - Math.max(q.left, o.q.left) > 4 && Math.min(q.bottom, o.q.bottom) - Math.max(q.top, o.q.top) > 9 + (q.height + o.q.height) * 0.08) // el renglón es más alto que la letra
+      if (pisa) mal.add(`textos encimados: ${di(el)} y ${di(pisa.el)}`)
+      puestos.push({ q, el, en })
       if (q.left < 4 + lados || q.right > W - 4 - lados) mal.add(`texto pegado o fuera del borde (${px(q.left)} a ${px(q.right)} de ${W}): ${di(el)}`)
       if (caja && !el.closest('.says') && (q.left < caja.left - 1 || q.right > caja.right + 1 || q.top < caja.top - 3 || q.bottom > caja.bottom + 3)) mal.add(`texto fuera de su caja: ${di(el)}`)
     }
