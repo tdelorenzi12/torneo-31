@@ -4,7 +4,7 @@ import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { Boni } from './Story'
-import { Confirm, indexOf, nameOf, useOnce, type Props } from './shared'
+import { Confirm, indexOf, nameOf, Share, useOnce, type Props } from './shared'
 
 type All = Props & { album: Album | null }
 
@@ -209,11 +209,9 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
         <div className="row">
           {p.by && <Face index={indexOf(s, p.by)} size={44} />}
           <p className="grow"><b>{p.by ? nameOf(s, p.by) : 'Alguien que ya no está'}</b><small className="under">{[gameName(s, p), when(p)].filter(Boolean).join(', ')}</small></p>
+          <Share label="Guardar o compartir la foto" disabled={busy} onClick={() => keepIt(p)} />
         </div>
-        <div className="row">
-          <button className="grow" disabled={busy} onClick={() => keepIt(p)}>Guardar o compartir</button>
-          {(edit || (!!mine && p.by === mine)) && <Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm>}
-        </div>
+        {(edit || (!!mine && p.by === mine)) && <div className="row"><Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm></div>}
       </div>}
     </div>
   )

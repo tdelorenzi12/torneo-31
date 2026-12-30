@@ -61,6 +61,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
 - En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto, si ya vio el sorteo y a qué torneo volver. Ese último lleva la invitación solo hasta que se usa. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
+- Compartir o guardar en el celular es siempre el ícono solo, sin texto (`Share`). Los botones que guardan datos sí dicen Guardar.
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
