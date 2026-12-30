@@ -187,6 +187,61 @@ describe('qué se juega ahora', () => {
   })
 })
 
+describe('partidos a la vez y pausas', () => {
+  const ids = (m: Match) => [...m.side_a, ...m.side_b]
+  const GAMES7 = [game('fifa', 2, true), game('ping', 1), game('ftenis', 2), game('metegol', 2), game('dardos', 2)]
+  const day = () => {
+    const players = people(7)
+    return { games: GAMES7, players, matches: (drawGames(GAMES7, players, [], rnd) as Match[]).map((m): Match => ({ ...m, id: 'm' + uid++, score_a: null, score_b: null, played_at: null })) }
+  }
+  it('mientras cuatro juegan en parejas, propone otro partido para los demás si lo hay', () => {
+    for (let i = 0; i < 60; i++) {
+      const s = day(), now = nextUp(s)
+      const possible = s.matches.some(a => s.matches.some(b => a.game_id !== b.game_id && !ids(a).some(id => ids(b).includes(id))))
+      if (possible) expect(now.length).toBe(2)
+    }
+  })
+  it('sortear los equipos fuera de orden pone ese partido al frente, y nadie que está jugando recibe otro', () => {
+    let outOfOrder = 0
+    for (let i = 0; i < 40; i++) {
+      const s = day()
+      let clock = 0
+      const tick = () => new Date(++clock * 1000).toISOString()
+      for (;;) {
+        const left = s.matches.filter(m => !isPlayed(m))
+        if (!left.length) break
+        // Arranca cualquiera en parejas con gente libre, aunque no sea el propuesto.
+        const busy = new Set(left.filter(m => m.teams_at).flatMap(ids))
+        const start = left.find(m => m.side_a.length === 2 && !m.teams_at && !ids(m).some(id => busy.has(id)) && rnd() < 0.5)
+        if (start) { if (!nextUp(s).some(m => m.id === start.id)) outOfOrder++; start.teams_at = tick() }
+        const now = nextUp(s), playing = s.matches.filter(m => m.teams_at && !isPlayed(m))
+        expect(now.map(m => m.id)).toEqual(expect.arrayContaining(playing.map(m => m.id)))
+        expect(new Set(now.flatMap(ids)).size).toBe(now.flatMap(ids).length)
+        const m = now[Math.floor(rnd() * now.length)], others = now.filter(x => x.id !== m.id).map(x => x.id)
+        play(m, GAMES7); m.played_at = tick()
+        expect(nextUp(s).map(x => x.id)).toEqual(expect.arrayContaining(others))
+      }
+    }
+    expect(outOfOrder).toBeGreaterThan(0)
+  })
+  it('una pausa de horas no cambia lo que sigue', () => {
+    const at = (gap: number) => {
+      seed = 99
+      const s = day()
+      const order: string[] = []
+      for (let now = nextUp(s), t = 0; now.length; now = nextUp(s)) { const m = now[0]; play(m, GAMES7); m.played_at = new Date(t += gap).toISOString(); order.push(String(s.matches.indexOf(m))) }
+      return order
+    }
+    expect(at(9 * 3600e3)).toEqual(at(60e3))
+  })
+  it('se calcula rápido aunque sean muchos', () => {
+    const s = full(16), t = Date.now()
+    s.matches.slice(0, 20).forEach((m, i) => { play(m); m.played_at = new Date((i + 1) * 1000).toISOString() })
+    nextUp(s)
+    expect(Date.now() - t).toBeLessThan(200)
+  })
+})
+
 describe('partidos al día con los jugadores', () => {
   it('avisa si falta alguien o quedó alguien que se fue, y se resuelve sorteando', () => {
     const s = full(8)

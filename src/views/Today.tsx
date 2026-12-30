@@ -57,13 +57,14 @@ function Now(props: All) {
     if (state === 'done' && !s.matches.length) return <Card color="tint-0" title="Sorteando los partidos…" />
     if (state === 'done' && !drawSeen(s) && !day.some(isPlayed)) return <Card color="tint-4" title="¡Salieron los partidos!" faces={<Seats s={s} size={48} />} action="Ver quién juega con quién" onClick={() => go('grupos')} />
     if (next) {
-      const g = gameOf(s, next.match)
+      const g = gameOf(s, next.match), playing = !!next.match.teams_at && next.match.side_a.length > 1
+      const shares = nextUp(s).some(m => peopleOf(m).some(id => peopleOf(next.match).includes(id)))
       return (
-        <Card color={tint(s, g)} small={next.now ? 'Te toca ahora' : 'Después te toca'} title={g.name}
+        <Card color={tint(s, g)} small={playing && next.now ? 'Están jugando' : next.now ? 'Te toca ahora' : 'Después te toca'} title={g.name}
           faces={<div className="faces duo">{peopleOf(next.match).map(id => <Face key={id} index={indexOf(s, id)} size={next.match.side_a.length > 1 ? 66 : 96} />)}</div>}
-          action={next.now ? 'Jugar' : 'Ver el partido'} onClick={() => go('partido/' + next.match.id)}>
+          action={playing && next.now ? 'Cargar quién ganó' : next.now ? 'Jugar' : 'Ver el partido'} onClick={() => go('partido/' + next.match.id)}>
           <p className="ask">{facing(s, next.match, mine).replace(/^./, c => c.toUpperCase())}</p>
-          {!next.now && <p>Antes hay otro partido con alguno de ustedes.</p>}
+          {!next.now && <p>{shares ? 'Antes hay otro partido con alguno de ustedes.' : `Antes termina otro de ${g.name}.`}</p>}
         </Card>
       )
     }

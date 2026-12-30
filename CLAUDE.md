@@ -23,7 +23,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Empate en la punta: el resto elige una prueba y el organizador carga quién ganó. Cambiar un resultado borra ese desempate.
 - Quien se va queda afuera. Lo jugado se conserva y se sortea de nuevo solo lo pendiente.
 - Solo FIFA admite empates (editable por juego).
-- "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora.
+- "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora. Propone lo que deja a menos gente mirando, y sortear los equipos (`teams_at`) cuenta como estar jugando: ese partido pasa al frente aunque no fuera el sugerido. Nada vence por tiempo: se puede parar horas y seguir.
 
 - `players.name` es el apodo: lo elige cada uno al sumarse, lo cambia cuando quiere y es lo único que ven los demás. El mail nunca se muestra.
 - Solo entra quien el organizador anotó en Jugadores. Cada jugador nace con su código en `player_invites` (lo lee solo el dueño) y se le manda por `/t/:slug#i=<código>` desde Invitar. Sirve hasta que alguien se vincula; Desvincular lo cambia. Un mail en una lista no alcanzaría: nadie verifica los mails al registrarse.
