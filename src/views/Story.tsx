@@ -271,19 +271,32 @@ export function DrawStory({ s, mine, back, go }: Props) {
   )
 }
 
+/** Qué tipo de usuario es y qué puede hacer. Administra quien es dueño del torneo. */
+const Role = ({ edit }: { edit: boolean }) => (
+  <div className={`role${edit ? ' admin' : ''}`}>
+    <Icon name={edit ? 'corona' : 'control'} size={30} />
+    <span className="grow"><b>{edit ? 'Administrador' : 'Usuario común'}</b><small>{edit ? 'Organizás el torneo y podés cargar cualquier resultado' : 'Cargás los resultados de tus partidos'}</small></span>
+  </div>
+)
+
 /** Mi cuenta: lo que cada uno puede cambiar de sí mismo. */
-export function Profile(props: Props & { answerAgain: () => void }) {
-  const { s, mine, email, save, answerAgain } = props
+export function Profile(props: Props & { answerAgain: () => void; join: () => void }) {
+  const { s, edit, mine, email, save, answerAgain, join } = props
   const [name, setName] = useState<string | null>(null)
   const [photo, setPhoto] = useState('')
   const [picking, setPicking] = useState(false)
   const [busy, once] = useOnce()
   const me = s.players.find(p => p.id === mine)
-  if (!me) return <div className="stack"><p>{s.me ? 'Quien organiza marcó que te fuiste. Si volviste, avisale.' : 'El torneo está cerrado y no jugaste con esta cuenta.'}</p><SignOut email={email} /></div>
+  if (!me) return <div className="stack">
+    {edit && <Role edit />}
+    <p>{s.me ? 'Quien organiza marcó que te fuiste. Si volviste, avisale.' : s.tournament.closed_at ? 'El torneo está cerrado y no jugaste con esta cuenta.' : 'Con esta cuenta todavía no te sumaste a jugar.'}</p>
+    {missingStep(props) === 'sumarse' && <button className="primary" onClick={join}>Sumarme</button>}
+    <SignOut email={email} /></div>
   const send = (image: string | null, said: string) => once(async () => { if (await save(() => rpc('set_photo', { p_tournament: s.tournament.id, p_image: image }), said)) { setPhoto(''); setPicking(false) } })
   return (
     <div className="stack">
       <div className="badge"><Face index={indexOf(s, mine)} size={140} photo={photo || undefined} /><b className="name">{me.name}</b></div>
+      <Role edit={edit} />
       {picking ? <>
         <PhotoButtons photo={photo} setPhoto={setPhoto} busy={busy} use={() => send(photo, '¡Foto guardada!')} />
         {me.photo_at && !photo && <Confirm onConfirm={() => send(null, 'Foto borrada')}>Borrar mi foto</Confirm>}
