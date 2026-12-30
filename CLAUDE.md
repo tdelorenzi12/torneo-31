@@ -25,6 +25,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - "Para jugar ya" sale de repasar los resultados por `played_at`: un partido sugerido sigue sugerido hasta que se juega. Corregir un resultado conserva su hora.
 
 - `players.name` es el apodo: lo elige cada uno al sumarse, lo cambia cuando quiere y es lo único que ven los demás. El mail nunca se muestra.
+- Si el organizador ya anotó a los jugadores, al entrar `suggest_player` propone cuál es por su mail ("¿Sos …?") y la persona acepta o elige de la lista. Compara con el apodo y con `player_hints` (nombre y apellido): se carga por SQL, nunca va en el repo y la app no la lee.
 - Selfie: el teléfono la recorta a 256 px (`photo.ts`) y va a `player_photos` con `set_photo`. `get_photos` se pide solo cuando cambia algún `photo_at`. `Face` la muestra sola a partir del contexto `Photos`.
 - Cuestionario: se abre cuando hay `survey_size` jugadores (7) y termina solo cuando responden todos los activos. Hasta ahí nadie ve respuestas ajenas, ni el dueño; después las ve todo el mundo.
 - Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
@@ -43,7 +44,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
-- `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
+- `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`, salvo `push_info` y `save_push`, que sirven con solo tener el link. `survey_answers`, `player_hints` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.
 
