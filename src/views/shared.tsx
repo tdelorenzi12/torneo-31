@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { replacePending, run } from '../lib/db'
 import { drawPending, isPlayed } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
@@ -16,6 +16,21 @@ export const indexOf = (s: Snapshot, id: string) => s.players.findIndex(p => p.i
 export const tint = (s: Snapshot, g: Game) => `tint tint-${s.games.findIndex(x => x.id === g.id) % 6}`
 /** 1-0 y 0-0 son resultados cargados sin puntaje: se muestra solo quién ganó. */
 export const hasScore = (m: Match) => isPlayed(m) && m.score_a! + m.score_b! > 1
+
+/** Error con un texto propio para mostrar, en vez del aviso general de conexión. */
+export class Notice extends Error {}
+
+/** Evita que un doble toque guarde dos veces: mientras corre, ignora los envíos siguientes. */
+export function useOnce() {
+  const running = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const once = async (action: () => Promise<unknown>) => {
+    if (running.current) return
+    running.current = true; setBusy(true)
+    try { await action() } finally { running.current = false; setBusy(false) }
+  }
+  return [busy, once] as const
+}
 
 /** Vuelve a sortear lo pendiente de esos juegos con estos jugadores. Lo jugado queda. */
 export function redraw(s: Snapshot, games: Game[], players: Player[]) {

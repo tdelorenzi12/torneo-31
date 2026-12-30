@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { run, supabase, useTournament } from '../lib/db'
-import { isPlayed, nextFor, nextUp, outcome, sameRank, splitExpenses, standings } from '../lib/rules'
+import { isPlayed, nextFor, nextUp, outcome, parseAmount, sameRank, splitExpenses, standings } from '../lib/rules'
 import type { Game, Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
 import { NewGame, Organize, SECTIONS } from './Organize'
-import { Confirm, hasScore, indexOf, money, nameOf, num, publicLink, redraw, side, tint, type Props, type Save } from './shared'
+import { Confirm, hasScore, indexOf, money, nameOf, Notice, num, publicLink, redraw, side, tint, useOnce, type Props, type Save } from './shared'
 
 const TABS = [['tabla', 'Tabla'], ['partidos', 'Partidos'], ['cuentas', 'Cuentas'], ['novedades', 'Novedades']] as const
 
@@ -22,7 +22,11 @@ export function TournamentPage({ slug }: { slug: string }) {
 
   const save: Save = async (action, done = 'Guardado', back) => {
     try { await action(); await changed(); setMsg(done); setUndo(back ? { text: done, run: back } : null); return true }
-    catch { setMsg('No se pudo guardar. Revisá la conexión y probá de nuevo.'); return false }
+    catch (e) {
+      setMsg(e instanceof Notice ? e.message : 'No se pudo guardar. Revisá la conexión y probá de nuevo.')
+      changed() // pudo guardarse una parte: mostrar lo que quedó
+      return false
+    }
   }
   const go = (t: string) => { setTab(t); history.replaceState(null, '', '#' + t); scrollTo(0, 0) }
 
@@ -286,12 +290,20 @@ function PlayCard({ m, s, game, canEdit, save, onDone }: { m: Match; s: Snapshot
   )
 }
 
-const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save) => save(() => run(
-  supabase.from('matches').update({ score_a, score_b, played_at: score_a === null ? null : new Date().toISOString() }).eq('id', m.id),
-  ...(s.tournament.tiebreak_winner ? [supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id)] : []),
-), score_a === null ? 'Resultado borrado' : 'Resultado guardado',
+/** Guarda un resultado y comprueba que el partido siga existiendo: si se volvió a sortear, el cambio no toca nada. */
+async function writeScore(id: string, fields: Pick<Match, 'score_a' | 'score_b' | 'played_at'>) {
+  const { data, error } = await supabase.from('matches').update(fields).eq('id', id).select('id')
+  if (error) throw error
+  if (!data.length) throw new Notice('No se guardó: ese partido se volvió a sortear. Fijate cuál quedó.')
+}
+
+const saveScore = (s: Snapshot, m: Match, score_a: number | null, score_b: number | null, save: Save) => save(async () => {
+  // Corregir conserva la hora original: de ese orden salen los partidos sugeridos.
+  await writeScore(m.id, { score_a, score_b, played_at: score_a === null ? null : m.played_at ?? new Date().toISOString() })
+  if (s.tournament.tiebreak_winner) await run(supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id))
+}, score_a === null ? 'Resultado borrado' : 'Resultado guardado',
   // Vuelve a como estaba antes de este cambio.
-  () => run(supabase.from('matches').update({ score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }).eq('id', m.id)))
+  () => writeScore(m.id, { score_a: m.score_a, score_b: m.score_b, played_at: m.played_at }))
 
 /** "Fede le ganó a Ana 3 a 1" */
 function sentence(s: Snapshot, m: Match) {
@@ -314,18 +326,19 @@ function PlayedRow({ m, s, game, canEdit, save }: { m: Match; s: Snapshot; game:
 
 function NewsView({ s, edit, save }: Props) {
   const [body, setBody] = useState('')
+  const [busy, once] = useOnce()
   const game = (id: string) => s.games.find(g => g.id === id)?.name
   const items = [
     ...s.news.map(n => ({ id: n.id, at: n.created_at, text: n.body, own: true })),
     ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.played_at ?? '', text: `${game(m.game_id)}: ${sentence(s, m)}`, own: false })),
   ].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
-  const publish = async (e: FormEvent) => {
+  const publish = (e: FormEvent) => {
     e.preventDefault()
-    if (body.trim() && await save(() => run(supabase.from('news').insert({ tournament_id: s.tournament.id, body: body.trim() })), 'Publicado')) setBody('')
+    if (body.trim()) once(async () => { if (await save(() => run(supabase.from('news').insert({ tournament_id: s.tournament.id, body: body.trim() })), 'Publicado')) setBody('') })
   }
   return (
     <>
-      {edit && <form className="line row" onSubmit={publish}><input aria-label="Novedad" maxLength={200} value={body} onChange={e => setBody(e.target.value)} placeholder="Ej: arranca el FIFA" /><button className="primary">Publicar</button></form>}
+      {edit && <form className="line row" onSubmit={publish}><input aria-label="Novedad" maxLength={200} value={body} onChange={e => setBody(e.target.value)} placeholder="Ej: arranca el FIFA" /><button className="primary" disabled={busy}>Publicar</button></form>}
       {!items.length && <p>Sin novedades todavía.</p>}
       {items.map(n => (
         <div className="line row" key={n.id}>
@@ -343,13 +356,19 @@ function Expenses({ s, edit, save }: Props) {
   const [part, setPart] = useState<'pagos' | 'gastos' | 'reparto'>('pagos')
   const [concept, setConcept] = useState('')
   const [amount, setAmount] = useState('')
+  const [error, setError] = useState('')
+  const [busy, once] = useOnce()
   const bill = splitExpenses(s.expenses, t.payers ?? s.players.length, Number(t.discount))
   const total = s.expenses.reduce((sum, x) => sum + Number(x.amount), 0)
   const result = outcome(s, !!t.closed_at, t.tiebreak_winner)
   const setT = (f: object) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)))
-  const add = async (e: FormEvent) => {
+  const add = (e: FormEvent) => {
     e.preventDefault()
-    if (concept.trim() && +amount > 0 && await save(() => run(supabase.from('expenses').insert({ tournament_id: t.id, concept: concept.trim(), amount: +amount })), 'Gasto agregado')) { setConcept(''); setAmount('') }
+    const value = parseAmount(amount)
+    if (!concept.trim()) return setError('Poné qué se compró.')
+    if (!value) return setError('Escribí el monto así: 15000 o 15.000.')
+    setError('')
+    once(async () => { if (await save(() => run(supabase.from('expenses').insert({ tournament_id: t.id, concept: concept.trim(), amount: value })), `Gasto agregado: ${money(value)}`)) { setConcept(''); setAmount('') } })
   }
   const parts = [['pagos', 'Quién paga qué'], ['gastos', 'Gastos'], ...(edit ? [['reparto', 'Reparto']] : [])] as ['pagos' | 'gastos' | 'reparto', string][]
   return (
@@ -366,8 +385,9 @@ function Expenses({ s, edit, save }: Props) {
       {part === 'gastos' && <>
         {edit && <form className="stack form" onSubmit={add}>
           <label>¿Qué se compró?<input maxLength={60} value={concept} onChange={e => setConcept(e.target.value)} placeholder="Bebidas" /></label>
-          <label>¿Cuánto salió?<input type="number" min="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <button className="primary">Agregar gasto</button>
+          <label>¿Cuánto salió?<input inputMode="decimal" autoComplete="off" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>Agregar gasto</button>
         </form>}
         {!s.expenses.length && !edit && <p>Todavía no hay gastos cargados.</p>}
         {s.expenses.map(x => <div className="line row" key={x.id}><span className="grow">{x.concept}</span><b>{money(Number(x.amount))}</b>{edit && <Confirm onConfirm={() => save(() => run(supabase.from('expenses').delete().eq('id', x.id)), 'Borrado')}>Borrar</Confirm>}</div>)}
@@ -375,7 +395,7 @@ function Expenses({ s, edit, save }: Props) {
       </>}
       {part === 'reparto' && edit && <div className="stack">
         <label>Personas que pagan<input key={t.payers} type="number" min="2" inputMode="numeric" defaultValue={t.payers ?? ''} placeholder={`${s.players.length} (todos los jugadores)`} onBlur={e => { const v = e.target.value ? Math.max(2, +e.target.value) : null; if (v !== t.payers) setT({ payers: v }) }} /></label>
-        <label>Descuento del campeón (%)<input key={'d' + t.discount} type="number" min="0" max="100" inputMode="numeric" defaultValue={t.discount} onBlur={e => { const v = Math.min(100, Math.max(0, +e.target.value)); if (v !== Number(t.discount)) setT({ discount: v }) }} /></label>
+        <label>Descuento del campeón (%)<input key={'d' + t.discount} type="number" min="0" max="100" inputMode="numeric" defaultValue={t.discount} onBlur={e => { if (!e.target.value) return void (e.target.value = String(t.discount)); const v = Math.min(100, Math.max(0, +e.target.value)); if (v !== Number(t.discount)) setT({ discount: v }) }} /></label>
       </div>}
     </>
   )

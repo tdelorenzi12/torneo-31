@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawPending, isPlayed, nextFor, nextUp, outcome, splitExpenses, standings } from './rules'
+import { drawPending, isPlayed, needsRedraw, nextFor, nextUp, outcome, parseAmount, splitExpenses, standings } from './rules'
 import type { Game, Match, Player } from './types'
 
 let seed = 7
@@ -145,6 +145,35 @@ describe('qué se juega ahora', () => {
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(next.map(m => m.game_id)).size).toBe(next.length)
   })
+  it('cargar un resultado no cambia los otros partidos sugeridos, y se llega a jugar todo', () => {
+    for (let n = 4; n <= 12; n++) {
+      const s = full(n)
+      let clock = 0, now = nextUp(s)
+      while (now.length) {
+        const m = now[Math.floor(rnd() * now.length)], others = now.filter(x => x.id !== m.id).map(x => x.id)
+        play(m); m.played_at = new Date(++clock * 1000).toISOString()
+        s.matches = s.matches.map(x => (x.id === m.id ? m : x))
+        now = nextUp(s)
+        expect(now.map(x => x.id)).toEqual(expect.arrayContaining(others))
+        const ids = now.flatMap(x => [...x.side_a, ...x.side_b])
+        expect(new Set(ids).size).toBe(ids.length)
+      }
+      expect(s.matches.every(isPlayed)).toBe(true)
+    }
+  })
+})
+
+describe('partidos al día con los jugadores', () => {
+  it('avisa si falta alguien o quedó alguien que se fue, y se resuelve sorteando', () => {
+    const s = full(8)
+    expect(needsRedraw(s)).toEqual([])
+    const late = { id: 'tarde', name: 'Tarde', active: true }
+    const more = { ...s, players: [...s.players, late] }
+    expect(needsRedraw(more)).toEqual(GAMES)
+    expect(needsRedraw({ ...more, matches: GAMES.flatMap(g => draw(g, more.players)) })).toEqual([])
+    expect(needsRedraw({ ...s, players: s.players.map((p, i) => (i ? p : { ...p, active: false })) })).toEqual(GAMES)
+    expect(needsRedraw({ ...s, matches: [] })).toEqual([])
+  })
 })
 
 describe('lo próximo de cada uno', () => {
@@ -171,6 +200,10 @@ describe('lo próximo de cada uno', () => {
 })
 
 describe('cuentas', () => {
+  it('lee los montos como se escriben acá', () => {
+    for (const [text, value] of [['15000', 15000], ['15.000', 15000], ['$ 1.250.000', 1250000], ['1500,50', 1500.5], ['15.5', 15.5]] as const) expect(parseAmount(text)).toBe(value)
+    for (const text of ['', '0', '-5', 'abc', '15,000', '1.50.000', '0.500']) expect(parseAmount(text)).toBeNull()
+  })
   it('el campeón paga 20% menos y lo recaudado cubre el total', () => {
     const r = splitExpenses([{ id: 'x', concept: 'todo', amount: 400000 }], 8, 20)!
     expect(r.champion).toBe(40000)
