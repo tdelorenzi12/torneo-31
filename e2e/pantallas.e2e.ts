@@ -237,7 +237,7 @@ test('compartir es siempre el ícono solo y abre el menú del celular', async ({
   })
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
   await fakeBase(page, { ...torneo, players, me: torneo.players[0].id })
-  for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1\. /], ['#album/foto/' + album.photos[0].id, 'Guardar o compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
+  for (const [hash, name, sent] of [['#tabla', 'Compartir las posiciones', /1º /], ['#album/foto/' + album.photos[0].id, 'Guardar o compartir la foto', /^boni-day-.*\.jpg$/]] as const) {
     await page.goto(link + '?' + name.length + hash)
     const button = page.getByRole('button', { name })
     await expect(button).toHaveText('')
