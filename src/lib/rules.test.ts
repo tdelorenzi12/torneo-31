@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { announced, askOf, asksFor, balances, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, nextFor, nextUp, outcome, owed, parseAmount, ranking, resultFor, settleUp, standings, surveyState } from './rules'
+import { announced, askOf, asksFor, balances, dayOf, drawGames, drawPending, isPlayed, needsRedraw, needsTeams, newGames, nextFor, nextUp, outcome, owed, parseAmount, ranking, resultFor, settleUp, standings, surveyState } from './rules'
 import type { Answers } from './rules'
 import type { Expense, Game, Match, Player, Snapshot } from './types'
 
@@ -466,5 +466,19 @@ describe('confirmar resultados', () => {
     const one = { ...s(m({ review: 'disputed' })), games: [GAMES[1]] }
     expect(outcome(one, false, null)).toMatchObject({ kind: 'open', pending: 1, allPlayed: false })
     expect(nextUp(one)).toEqual([]) // ya se jugó: no se vuelve a proponer
+  })
+})
+
+describe('juegos que se suman después del cuestionario', () => {
+  const t = { opened_at: null, closed_at: null, survey_done_at: 'x' } as Snapshot['tournament']
+  const s = { tournament: t, games: GAMES, matches: [], drawn: false, answered: ['p0'], answers: { p0: Object.fromEntries(GAMES.slice(0, 4).map(g => [g.id, []])) } }
+  it('falta contestar solo el nuevo, aunque lo demás haya dado igual', () => {
+    expect(newGames(s, 'p0').map(g => g.id)).toEqual(['jueguitos'])
+    expect(newGames({ ...s, games: [...GAMES.slice(0, 4), { ...GAMES[4], enabled: false }] }, 'p0')).toEqual([])
+  })
+  it('a quien no contestó, o con el torneo empezado o sorteado, no le falta nada nuevo', () => {
+    expect(newGames(s, 'p1')).toEqual([])
+    expect(newGames({ ...s, tournament: { ...t, opened_at: 'x' } }, 'p0')).toEqual([])
+    expect(newGames({ ...s, drawn: true }, 'p0')).toEqual([])
   })
 })

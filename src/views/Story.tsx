@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { rpc, supabase } from '../lib/db'
-import { hasVotes, isGuest, surveyState } from '../lib/rules'
+import { hasVotes, isGuest, newGames, surveyState } from '../lib/rules'
 import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
 import { Face, Medal } from './Face'
@@ -54,7 +54,7 @@ export function missingStep({ s, mine, email }: Pick<Props, 's' | 'mine' | 'emai
   if (s.tournament.closed_at) return ''
   if (!mine) return s.me ? '' : 'sumarse'
   if (!s.players.find(p => p.id === mine)?.photo_at && !recall(noPhoto(s))) return 'foto'
-  return surveyState(s) === 'open' && !s.answered.includes(mine) ? 'preguntas' : ''
+  return (surveyState(s) === 'open' && !s.answered.includes(mine)) || newGames(s, mine).length ? 'preguntas' : ''
 }
 /** Se abre sola a quien le falta algo. Al dueño nunca lo interrumpe para que se sume. */
 export const opensAlone = (p: Pick<Props, 's' | 'mine' | 'email' | 'edit'>) => !!missingStep(p) && (!!p.mine || !p.edit)
@@ -103,7 +103,7 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
       </Page>
     )
   }
-  if (asking) return <Survey {...props} onDone={done} close={done} />
+  if (asking) return <Survey {...props} all={redo} onDone={done} close={done} />
 
   if (!mine && !guest && !claiming && !room) return (
     <Page color="tint-0" title="Ya están todos" foot={<button className="primary" onClick={done}>Ver el torneo</button>}>
@@ -227,8 +227,10 @@ export function PhotoButtons({ photo, setPhoto, busy, use, children }: { photo: 
   )
 }
 
-function Survey({ s, save, mine, onDone, close }: Props & { onDone: () => void; close: () => void }) {
-  const games = s.games.filter(g => g.enabled)
+function Survey({ s, save, mine, all, onDone, close }: Props & { all?: boolean; onDone: () => void; close: () => void }) {
+  // A quien ya contestó se le pregunta solo por los juegos que se sumaron. Al guardar dejan de faltar, pero siguen en pantalla hasta salir.
+  const [added] = useState(() => all ? [] : newGames(s, mine).map(g => g.id))
+  const games = s.games.filter(g => g.enabled && (!added.length || added.includes(g.id)))
   const others = activeOf(s).filter(p => p.id !== mine)
   const [choices, setChoices] = useState<Choices>(() => s.answers[mine] ?? {})
   const [step, setStep] = useState(0)
@@ -245,7 +247,7 @@ function Survey({ s, save, mine, onDone, close }: Props & { onDone: () => void; 
     <Page key={g.id} color={tint(s, g)} step={[at, games.length]} back={at ? () => slide('back', () => setStep(at - 1)) : undefined} close={close}
       title={pair ? `¿Con quién hacés pareja en ${g.name}?` : `¿Contra quién jugás al ${g.name}?`}
       foot={<button className="primary" disabled={busy} onClick={next}>{!picked.length ? 'Me da igual' : last ? 'Enviar' : 'Siguiente'}{!picked.length && last ? ', enviar' : ''}</button>}>
-      <p>Tocá hasta dos, en orden. {pair ? 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
+      <p>{added.length > 0 && <b>Es un juego nuevo. </b>}Tocá hasta dos, en orden. {pair ? 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
       <div className="who">{others.map(p => {
         const n = picked.indexOf(p.id)
         return <button key={p.id} type="button" aria-pressed={n >= 0} onClick={() => toggle(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}<small>{n < 0 ? '\u00a0' : n ? '2ª opción' : '1ª opción'}</small></button>

@@ -231,6 +231,8 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .bob { animation: bob 2.6s ease-in-out infinite; } @keyframes bob { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-9px); } }
 @media (max-height: 620px) { .load { display: none; } .lobby .story-foot { gap: 10px; } }
 @media (max-height: 480px) { .doing { padding: 8px 14px; } .lobby .story-foot { gap: 8px; } }
+.vote, .idea { display: grid; gap: 10px; border-radius: 22px; padding: 14px 16px 16px; } .vote { background: var(--c); color: var(--t); } .idea { background: var(--soft); } .vote .name, .idea .name { font-size: 22px; } .vote p, .idea p { font-size: 15px; }
+.votes .pair button { display: flex; align-items: center; justify-content: center; gap: 6px; } .sheet .vote button { background: #fff; box-shadow: 0 4px 0 var(--d); } .sheet .votes [aria-pressed='true'], .sheet .vote [aria-pressed='true'] { background: var(--sun); color: var(--ink); outline: 4px solid var(--ink); outline-offset: -4px; }
 .warn { background: var(--sun); border-radius: 20px; padding: 16px; } .sheet .warn button:not(.danger) { background: #fff; box-shadow: 0 4px 0 #b38c00; } .game .warn { color: var(--ink); } .sheet .game .warn .primary { background: var(--ink); box-shadow: 0 5px 0 #12062a; } .sheet .game .warn .link { background: none; box-shadow: none; color: inherit; }
 
 /* Instalar la app */

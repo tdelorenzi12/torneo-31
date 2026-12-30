@@ -18,6 +18,7 @@ import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
+import { Votes } from './Votes'
 import { Kickoff, notOpen, Waiting } from './Waiting'
 import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
@@ -160,7 +161,8 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
 
   // La entrada se abre sola una vez por visita; después, desde el botón de Hoy.
   const [entry, setEntry] = useState<'auto' | 'open' | 'again' | 'closed'>('auto')
-  const alone = entry === 'auto' && ready && opensAlone(props)
+  // La pregunta de un juego que se sumó después espera a que cierre lo que tenga abierto: puede estar votando.
+  const alone = entry === 'auto' && ready && opensAlone(props) && !(over && s.answered.includes(mine) && s.players.find(p => p.id === mine)?.photo_at)
   useEffect(() => { if (alone) setEntry('open') }, [alone])
   const close = useCallback(() => slide('back', () => setEntry('closed')), [])
   const join = () => slide('next', () => setEntry('open'))
@@ -199,15 +201,16 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const [spent, changing] = base.startsWith('gasto/') ? base.slice(6).split('/') : []
   const title = spent ? changing ? 'Cambiar el gasto' : s.expenses.find(x => x.id === spent)?.kind === 'payment' ? 'Un pago' : 'Un gasto' : TITLES[base] ?? (edit ? OWNER[base] : undefined)
   // Una dirección vieja, o de una pantalla que no es para esta cuenta: a Hoy, que si no quedaría todo trabado.
-  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine) && !(over === 'espera' && edit)
+  const lost = ready && !!over && over !== 'avisos' && over !== 'grupos' && !title && !match && !shots && !picking && !photo && !(top === 'camara' && mine) && !(over === 'espera' && edit) && !(over === 'votar' && waiting)
   useEffect(() => { if (lost) go('hoy') }, [lost, go])
 
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
   if (offer && ready && !isGuest(s)) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (waiting) return <>
-    <div inert={base === 'perfil'}><Waiting {...props} join={join} offline={offline} /></div>
+    <div inert={base === 'perfil' || base === 'votar'}><Waiting {...props} join={join} offline={offline} /></div>
     {base === 'perfil' && <Screen title="Mi cuenta" back={back}><Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} /></Screen>}
+    {base === 'votar' && <Screen title="Los juegos" back={back}><Votes {...props} /></Screen>}
   </>
   if (kickoff) return <Kickoff s={s} done={() => slide('next', () => setKickoff(false))} />
   if (over === 'espera' && edit) return <Waiting {...props} join={join} preview />

@@ -8,6 +8,7 @@ import { AlbumCard } from './Gallery'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { championOf } from './Money'
 import { Eve } from './NewYear'
+import { VotesCard } from './Votes'
 import { notOpen } from './Waiting'
 import { missingStep, drawSeen, Seats } from './Story'
 import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
@@ -16,7 +17,7 @@ type All = Props & { join: () => void; album: Album | null }
 
 /** Inicio: arriba, las últimas actividades y Cuentas. Después, lo único que hay que hacer ahora y el día entero como un tablero. */
 export function Today(props: All) {
-  return <div className="today"><Latest {...props} /><Bills {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><AlbumCard {...props} /><Board {...props} /></div>
+  return <div className="today"><Latest {...props} /><Bills {...props} /><Now {...props} /><Eve {...props} /><Host {...props} /><VotesCard {...props} /><AlbumCard {...props} /><Board {...props} /></div>
 }
 
 /** La entrada a Cuentas, con el saldo propio a la vista. */

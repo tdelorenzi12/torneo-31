@@ -8,6 +8,8 @@ export type Escena = {
   /** En el navegador en vez de desde el ícono. */
   navegador?: boolean; android?: boolean; agente?: string
   hora?: string; avisos?: 'default' | 'granted' | 'denied'
+  /** Lo que contesta get_votes. Sin esto, nadie votó. */
+  votos?: unknown
   /** Botones que se tocan antes de medir, por su texto o su nombre. */
   tocar?: string[]
 }
@@ -49,6 +51,12 @@ const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: 
 const invitado = { ...pocos, me: null, invited: p[5], players }
 const grupo = { ...base, me: null, group: { guess: p[2] }, players: players.map((x, i) => ({ ...x, linked: !i })) }
 const code = '#i=0123456789abcdef0123456789abcdef'
+
+const idea = (n: number, name: string, by: number[], extra: object = {}) => ({ id: id(n), name, by: by.map(i => p[i]), declined: false, game: null, off: null, ...extra })
+const votos = {
+  games: Object.fromEntries(games.slice(0, 5).map((g, i) => [g.id, Object.fromEntries(p.slice(0, 6 - i).map((x, j) => [x, (i + j) % 3 ? 'gusta' : 'no']))])),
+  ideas: [idea(71, 'Truco', [0, 1, 2, 5]), idea(72, 'Campeonato de penales con los ojos vendados', [2, 5]), idea(73, 'Pool', [3]), idea(74, 'Tejo', [4], { declined: true })],
+}
 
 export const escenas: Escena[] = [
   ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'pago', 'reparto', 'perfil', 'novedades']
@@ -112,6 +120,16 @@ export const escenas: Escena[] = [
   { nombre: 'comenzar: uno no viene', hash: '#comienzo', datos: { ...espera, players: espera.players.map((x, i) => ({ ...x, active: i !== 1 })) }, quien: 'dueño', tocar: ['No viene'] },
   { nombre: 'comenzar: ya empezó', hash: '#comienzo', datos: sorteado, quien: 'dueño' },
   { nombre: 'comenzar: todo listo', datos: listos, quien: 'dueño' },
+  { nombre: 'espera: ya voté', datos: espera, votos },
+  { nombre: 'espera: ya voté y falta activar los avisos', datos: espera, votos, avisos: 'default', navegador: true },
+  { nombre: 'espera: un juego nuevo', datos: { ...listos, answers: { [p[0]]: { [games[0].id]: [] } } }, tocar: ['Cerrar'] },
+  { nombre: 'cuestionario: un juego nuevo', datos: { ...listos, answers: { [p[0]]: Object.fromEntries(games.slice(0, 5).map(g => [g.id, []])) } } },
+  { nombre: 'votar: por primera vez', hash: '#votar', datos: espera },
+  { nombre: 'votar: con propuestas', hash: '#votar', datos: espera, votos },
+  { nombre: 'votar: quien organiza', hash: '#votar', datos: espera, quien: 'dueño', votos },
+  { nombre: 'votar: sumar uno', hash: '#votar', datos: espera, quien: 'dueño', votos, tocar: ['Sumar al torneo'] },
+  { nombre: 'votar: ya empezó', hash: '#votar', datos: sorteado, quien: 'dueño', votos },
+  { nombre: 'hoy: cómo va la votación', datos: espera, quien: 'dueño', votos },
   { nombre: 'invitación: portada', hash: code, datos: invitado, quien: 'nadie' },
   { nombre: 'invitación: crear cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Sumarme'] },
   { nombre: 'invitación: ya tengo cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Ya tengo cuenta'] },
@@ -154,6 +172,7 @@ export function respuesta(e: Escena, url: string): unknown {
   if (url.includes('/rest/v1/group_invites')) return [{ code: 'b'.repeat(32) }]
   // Inventadas, del largo de las reales: las reales no van al repo.
   if (url.includes('/rpc/get_lobby')) return ['Pensé que venían a jugar y no a comerse todo el asado']
+  if (url.includes('/rpc/get_votes')) return e.votos ?? { games: {}, ideas: [] }
   if (url.includes('/rpc/get_photos')) return {}
   if (url.includes('/rpc/get_album')) return { photos: fotos }
   return null

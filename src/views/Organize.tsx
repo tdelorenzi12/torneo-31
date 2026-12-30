@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { groupCode, invites, replacePending, run, supabase } from '../lib/db'
+import { groupCode, invites, replacePending, rpc, run, supabase } from '../lib/db'
 import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed } from '../lib/rules'
-import type { Game, Player, Snapshot } from '../lib/types'
+import type { Game, Idea, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
+import { Votes } from './Votes'
 import { notOpen } from './Waiting'
 import { Confirm, indexOf, isDrawn, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
-export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Comenzar el torneo', cierre: 'Cerrar el torneo' }
+export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Comenzar el torneo', cierre: 'Cerrar el torneo' }
 
 /** Todo lo del organizador, una cosa por pantalla. */
 export function Organize({ section, ...props }: Props & { section: string }) {
   const { s, go, save } = props, t = s.tournament
   if (section in SECTIONS) return (
     <>
-      {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'cuestionario' ? <SurveyAdmin {...props} /> : section === 'invitar' ? <Invite {...props} /> : section === 'comienzo' ? <Opening {...props} /> : <Closing {...props} />}
+      {section === 'jugadores' ? <Players {...props} /> : section === 'juegos' ? <Games {...props} /> : section === 'votar' ? <Votes {...props} /> : section === 'cuestionario' ? <SurveyAdmin {...props} /> : section === 'invitar' ? <Invite {...props} /> : section === 'comienzo' ? <Opening {...props} /> : <Closing {...props} />}
     </>
   )
   const active = s.players.filter(p => p.active).length
@@ -22,6 +23,7 @@ export function Organize({ section, ...props }: Props & { section: string }) {
   const notes: Record<string, string> = {
     jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
     juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
+    votar: notOpen(s) ? 'Qué quiere jugar cada uno' : 'Lo que votaron antes de empezar',
     cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Respondieron todos', off: 'No se usa' }[surveyState(s)],
     invitar: s.players.some(p => p.active && !p.linked) ? `Faltan entrar ${s.players.filter(p => p.active && !p.linked).length}` : 'Ya entraron todos',
     comienzo: notOpen(s) ? 'Los demás están en la sala de espera' : 'Ya empezó',
@@ -141,15 +143,15 @@ function Rounds({ s, g, save }: { s: Snapshot; g: Game; save: Save }) {
 }
 
 /** Alta de un juego en el momento: se crea y se sortea de una. */
-export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?: (id: string) => void }) {
-  const [name, setName] = useState('')
+export function NewGame({ s, save, onDone, from }: { s: Snapshot; save: Save; onDone?: (id: string) => void; /** La propuesta que se está sumando. */ from?: Idea }) {
+  const [name, setName] = useState(from?.name ?? '')
   const [size, setSize] = useState<1 | 2>(1)
   const [rounds, setRounds] = useState(1)
   const [draws, setDraws] = useState(false)
   // Mientras no toque ninguno, el dibujo sigue al nombre.
   const [icon, setIcon] = useState<GameIcon | null>(null)
   const [busy, once] = useOnce()
-  const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s)
+  const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s) && (!notOpen(s) || s.matches.length > 0)
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
   const add = (e: FormEvent) => {
     e.preventDefault()
@@ -161,13 +163,14 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
       const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
+      if (from) await rpc('decide_idea', { p_idea: from.id, p_declined: false, p_game: id })
       if (enough) await redraw(s, [data as Game], s.players)
     }, enough ? '¡Juego listo y sorteado!' : 'Juego agregado')) { setName(''); setIcon(null); onDone?.(id) } })
   }
   return (
     <form className="stack form" onSubmit={add}>
       <label>¿A qué juegan?<input maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="Inventen uno" /></label>
-      <div className="chips wraps start">{IDEAS.filter(x => !used.has(x.toLowerCase())).map(x => <button key={x} type="button" aria-pressed={name === x} onClick={() => setName(x)}>{x}</button>)}</div>
+      {!from && <div className="chips wraps start">{IDEAS.filter(x => !used.has(x.toLowerCase())).map(x => <button key={x} type="button" aria-pressed={name === x} onClick={() => setName(x)}>{x}</button>)}</div>}
       <div className="stack"><b>Elegí el dibujo</b><IconPicker value={gameIcon({ name, icon })} onPick={setIcon} /></div>
       <div className="pair" role="group" aria-label="Formato">
         <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
@@ -336,7 +339,7 @@ function Opening({ s, save, go }: Props) {
   const slow = active.filter(p => !s.answered.includes(p.id)), gone = s.players.filter(p => !p.active)
   return (
     <div className="stack">
-      <p>Los demás ya pueden instalar la app, hacerse la cuenta y elegir con quién jugar. Después quedan en la sala de espera, sin ver ni tocar nada más.</p>
+      <p>Los demás ya pueden instalar la app, hacerse la cuenta, elegir con quién jugar y votar los juegos. Mientras tanto quedan en la sala de espera, sin ver ni tocar nada más.</p>
       <button onClick={() => go('espera')}>Ver la sala de espera</button>
       {s.matches.length > 0 && <div className="stack warn">
         <p><b>Hay {s.matches.length} partidos ya sorteados{played && ', con resultados'}.</b> Mientras estén, nadie puede contestar el cuestionario. Los demás no los ven.</p>
