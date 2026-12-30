@@ -5,7 +5,7 @@ import { installed, needsInstall, rememberTournament, stayInBrowser } from '../l
 import { keepPush, pushState } from '../lib/push'
 import { announced, asksFor, isPlayed } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
-import { Face, Photos } from './Face'
+import { Face, Medal, Photos } from './Face'
 import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
 import { Install } from './Install'
@@ -90,12 +90,7 @@ export function TournamentPage({ slug }: { slug: string }) {
   // Al tocar el aviso de Año Nuevo se ve el saludo, aunque se abra en el navegador.
   if (install && !greet && (out || s)) return <Install name={s?.players.find(p => p.id === s.invited)?.name} used={out && !!invite} skip={() => { stayInBrowser(); setInstall(false) }} />
   if (out) return <Locked email={email} invite={!!invite} />
-  if (!s || (!ready && !waited)) return (
-    <div className="splash">
-      <Face index={0} size={120} crown />
-      <p role="status">{status === 'offline' ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : 'Cargando el torneo…'}</p>
-    </div>
-  )
+  if (!s || (!ready && !waited)) return <Splash offline={status === 'offline'} />
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
       <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} />
@@ -103,6 +98,20 @@ export function TournamentPage({ slug }: { slug: string }) {
       {inside && <Results s={s} hold={!!msg} />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
+  )
+}
+
+/** Mientras carga. Si tarda, lo dice y deja probar de nuevo: nadie queda mirando una pantalla sin salida. */
+function Splash({ offline }: { offline: boolean }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t) }, [])
+  return (
+    <div className="splash">
+      <Medal size={240} />
+      <h1>Boni Day</h1>
+      <p role="status">{offline ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : slow ? 'Está tardando más de lo normal. Puede ser la señal.' : 'Cargando el torneo…'}</p>
+      {(offline || slow) && <button onClick={() => location.reload()}>Probar de nuevo</button>}
+    </div>
   )
 }
 

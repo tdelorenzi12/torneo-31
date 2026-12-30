@@ -2,10 +2,25 @@ import { createClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { forgetPhotos } from './album'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
+import { recall } from './memory'
 import type { NewMatch } from './rules'
 import type { Snapshot } from './types'
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+/** Con la señal cortada un pedido puede no contestar nunca, y todo lo demás espera a que se renueve la sesión.
+ * Solo lo que lee: cortar algo que guarda haría dudar de si se guardó. Renovar dos veces la sesión no la pierde. */
+const READS = /\/auth\/v1\/token\?grant_type=refresh_token|\/rpc\/get_|\/tournaments\?select=/
+const patient: typeof fetch = (input, init) => {
+  if (init?.signal || !READS.test(String(input))) return fetch(input, init)
+  const stop = new AbortController()
+  setTimeout(() => stop.abort(), 10000)
+  return fetch(input, { ...init, signal: stop.signal })
+}
+
+// El nombre que ya usa la librería: cambiarlo dejaría a todos afuera de su cuenta.
+const SESSION = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: SESSION }, global: { fetch: patient } })
+/** En este teléfono hay una cuenta, aunque todavía no se haya podido renovar. Al salir, la librería la borra. */
+const hasAccount = () => !!recall(SESSION)
 
 type Result = PromiseLike<{ error: { message: string } | null }>
 export async function run(...ops: Result[]) {
@@ -79,7 +94,7 @@ export function useTournament(slug: string, invite: string) {
     const { data, error } = await supabase.rpc('get_tournament', { p_slug: slug, p_invite: invite || null })
     if (turn !== latest.current) return
     // Con mala señal la sesión puede no renovarse y la consulta sale sin cuenta: eso no es quedar afuera.
-    const unsure = !error && !data && !!by && !(await supabase.auth.getSession()).data.session
+    const unsure = !error && !data && (!!by || hasAccount()) && !(await supabase.auth.getSession()).data.session
     if (turn !== latest.current) return
     if (error || unsure) return setStatus('offline')
     setData(data as Snapshot | null)
@@ -107,6 +122,8 @@ export function useTournament(slug: string, invite: string) {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') forgetPhotos()
+      // Sin señal avisa que no hay nadie, pero la cuenta sigue guardada: cuando se renueve, vuelve a avisar.
+      if (!session && event === 'INITIAL_SESSION' && hasAccount()) return setStatus(now => now === 'loading' ? 'offline' : now)
       const id = session?.user.id ?? '', changedUser = user.current !== id
       user.current = id
       setWho(id)

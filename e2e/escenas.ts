@@ -92,6 +92,8 @@ export const escenas: Escena[] = [
   { nombre: 'invitación: ya tengo cuenta', hash: code, datos: invitado, quien: 'nadie', tocar: ['Ya tengo cuenta'] },
   { nombre: 'invitación: foto', hash: code, datos: invitado },
   { nombre: 'invitación: apodo', hash: code, datos: invitado, tocar: ['Prefiero este personaje'] },
+  { nombre: 'cargando' },
+  { nombre: 'cargando sin señal' },
   { nombre: 'solo para invitados', datos: null, quien: 'nadie', tocar: ['Tengo una invitación'] },
   { nombre: 'cuenta que no está en la lista', datos: null, tocar: ['Tengo una invitación'] },
   { nombre: 'inicio sin cuenta', ruta: '/', quien: 'nadie', tocar: ['Tengo una invitación'] },
