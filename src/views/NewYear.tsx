@@ -71,7 +71,7 @@ export function Avisos({ slug, done }: { slug: string; done: () => void }) {
   )
   if (state === 'instalar') return (
     <Page color="night" close={done} title="Primero, la app en tu inicio" foot={ok('Entendido')}>
-      <p>En el iPhone los avisos llegan solo así. Se hace una vez:</p>
+      <p>Para que te lleguen los avisos en este celular. Se hace una sola vez:</p>
       <ol className="how">
         <li><span>Tocá <b>Compartir</b> <Icon name="compartir" size={22} /> en el navegador. Si no lo ves, está en los tres puntitos.</span></li>
         <li><span>Bajá y elegí <b>Agregar a inicio</b>.</span></li>
@@ -88,7 +88,7 @@ export function Avisos({ slug, done }: { slug: string; done: () => void }) {
   )
   if (state === 'no') return (
     <Page color="night" close={done} title="Este navegador no puede avisarte" foot={ok('Entendido')}>
-      <p>{isApple() ? 'Actualizá el iPhone y probá de nuevo.' : 'Abrí el link en Chrome y probá de nuevo.'}</p>
+      <p>{isApple() ? 'Actualizá el celular y probá de nuevo.' : 'Abrí el link en Chrome y probá de nuevo.'}</p>
       <p>Igual, si a las 12 tenés la app abierta, la cuenta regresiva sale sola.</p>
     </Page>
   )
