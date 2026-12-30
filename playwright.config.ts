@@ -20,6 +20,6 @@ export default defineConfig({
   webServer: {
     command: 'npx vite build --outDir dist/e2e && npx vite preview --outDir dist/e2e --port 4174 --strictPort',
     url: 'http://localhost:4174',
-    env: { VITE_SUPABASE_URL: 'http://base.invalid', VITE_SUPABASE_KEY: 'prueba' },
+    env: { VITE_SUPABASE_URL: 'http://base.invalid', VITE_SUPABASE_KEY: 'prueba', VITE_SPLASH_MS: '1' },
   },
 })
