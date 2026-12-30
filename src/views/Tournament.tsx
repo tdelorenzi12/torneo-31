@@ -210,7 +210,6 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
       <div className="shell" inert={!!over}>
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
-          {!s.invited && <button className="purse" aria-label="Cuentas, beta" onClick={() => go('cuentas')}><span className="round"><Icon name="cuentas" /></span><small>beta</small></button>}
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
             : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}

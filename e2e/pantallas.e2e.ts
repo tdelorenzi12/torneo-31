@@ -41,7 +41,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Galería', 'La noche']]) {
+  for (const [name, text] of [['Inicio', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Galería', 'La noche']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
     const section = page.getByRole('region', { name, exact: true })
@@ -52,9 +52,10 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   }
   await expect(page.getByRole('button', { name: 'Organizar' })).toHaveCount(0)
 
-  // Cuentas es un botón de arriba, en las cuatro secciones, y no una sección.
+  // Cuentas se abre solo desde Inicio, con el saldo a la vista, y no es una sección.
+  await nav.getByRole('button', { name: 'Inicio' }).click()
   await expect(nav.getByRole('button', { name: 'Cuentas' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Cuentas, beta' }).click()
+  await page.getByRole('region', { name: 'Inicio', exact: true }).getByRole('button', { name: 'Cuentas beta Debés $10.000' }).click()
   await expect(page.getByText('Le tenés que pagar a Beto')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar el descuento del campeón' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Volver' }).click()
@@ -465,7 +466,7 @@ test('cargar un gasto, que no se repita y anotar un pago', async ({ page }) => {
   })
   await page.goto(link + '#cuentas')
   await page.getByRole('button', { name: 'Cerrar' }).click({ timeout: 2000 }).catch(() => {})
-  if (!page.url().endsWith('#cuentas')) await page.getByRole('button', { name: 'Cuentas, beta' }).click()
+  if (!page.url().endsWith('#cuentas')) await page.getByRole('button', { name: 'Cuentas beta' }).click()
   await expect(page.getByText('$10.000').first()).toBeVisible()
 
   await page.getByRole('button', { name: '+ Cargar un gasto' }).click()

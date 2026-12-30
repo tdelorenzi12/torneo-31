@@ -6,7 +6,7 @@ import { Face } from './Face'
 import { Confirm, indexOf, money, nameOf, num, useOnce, type Props } from './shared'
 
 /** El campeón, si el torneo ya cerró. Hasta entonces nadie tiene descuento. */
-const championOf = (s: Snapshot) => { const r = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner); return r.kind === 'champion' ? r.player.id : '' }
+export const championOf = (s: Snapshot) => { const r = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner); return r.kind === 'champion' ? r.player.id : '' }
 const shareOf = (s: Snapshot, x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>) => owed(x, championOf(s), Number(s.tournament.discount))
 /** El que cobra, en un pago. */
 const payee = (x: Expense) => Object.keys(x.shares)[0]
