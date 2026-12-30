@@ -3,7 +3,7 @@ import { run, supabase } from '../lib/db'
 import { outcome, ranking, settled } from '../lib/rules'
 import { Face, type Mood } from './Face'
 import { Confetti } from './Story'
-import { Confirm, indexOf, num, publicLink, type Props } from './shared'
+import { Confirm, indexOf, num, publicLink, Share, type Props } from './shared'
 
 export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
@@ -83,7 +83,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
         <p>Con los mismos puntos, va más arriba quien jugó menos partidos. Si jugaron lo mismo, a quien le fue mejor en los partidos entre ellos. Si sigue igual, por orden alfabético.</p>
         <p>Si al cerrar hay empate en la punta, el resto elige una prueba. Quien se va queda afuera.</p>
       </details>
-      {rows.length > 0 && <button onClick={share}>Compartir posiciones</button>}
+      {rows.length > 0 && <Share label="Compartir las posiciones" onClick={share} />}
       </div>
     </>
   )
