@@ -45,7 +45,8 @@ label { display: grid; gap: 5px; font-size: 15px; font-weight: 800; }
 .error { background: #fff; color: var(--bad); font-weight: 800; border-radius: 12px; padding: 8px 12px; }
 details { margin: 0; } summary { cursor: pointer; min-height: 44px; font-weight: 900; display: flex; align-items: center; text-decoration: underline; } details p { margin-bottom: 10px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .start { justify-content: flex-start; }
-.icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 8px; } .icons button { padding: 0; min-height: 48px; display: grid; place-items: center; } .sheet .game .icons [aria-pressed='true'] { background: var(--ink); color: #fff; }
+.icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 8px; } .icons button { padding: 0; min-height: 48px; display: grid; place-items: center; } .sheet .game :is(.icons, .rounds) [aria-pressed='true'] { background: var(--ink); color: #fff; }
+.rounds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .rounds button { padding: 8px 6px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pair button { padding: 8px 6px; line-height: 1.2; }
 .sheet [aria-pressed='true'] { background: var(--ink); color: #fff; box-shadow: 0 4px 0 #12062a; }
 
@@ -230,7 +231,7 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .bob { animation: bob 2.6s ease-in-out infinite; } @keyframes bob { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-9px); } }
 @media (max-height: 620px) { .load { display: none; } .lobby .story-foot { gap: 10px; } }
 @media (max-height: 480px) { .doing { padding: 8px 14px; } .lobby .story-foot { gap: 8px; } }
-.warn { background: var(--sun); border-radius: 20px; padding: 16px; } .sheet .warn button:not(.danger) { background: #fff; box-shadow: 0 4px 0 #b38c00; }
+.warn { background: var(--sun); border-radius: 20px; padding: 16px; } .sheet .warn button:not(.danger) { background: #fff; box-shadow: 0 4px 0 #b38c00; } .game .warn { color: var(--ink); } .sheet .game .warn .primary { background: var(--ink); box-shadow: 0 5px 0 #12062a; } .sheet .game .warn .link { background: none; box-shadow: none; color: inherit; }
 
 /* Instalar la app */
 .cover.setup h1 { font-size: 36px; line-height: 1; } .setup .story-body { flex: 0 1 auto; padding-top: 4px; }

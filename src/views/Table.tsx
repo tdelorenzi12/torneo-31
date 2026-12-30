@@ -77,7 +77,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       </ol>
       <details>
         <summary>Cómo se puntúa</summary>
-        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego se juega una sola vez y da hasta 6 puntos. Si no da justo y te toca jugar dos partidos en uno, cada uno vale la mitad.</p>
+        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, se jueguen los partidos que se jueguen: con dos por persona, ganar uno vale 3. Si no da justo y te toca uno de más, cada uno de los tuyos vale un poco menos.</p>
         <p>El resultado lo carga cualquiera de los que jugaron y lo confirma el otro lado. Si no coinciden, no suma hasta que lo defina alguien al azar que no jugó ese partido.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Con los mismos puntos, va más arriba quien jugó menos partidos. Si jugaron lo mismo, a quien le fue mejor en los partidos entre ellos. Si sigue igual, por orden alfabético.</p>

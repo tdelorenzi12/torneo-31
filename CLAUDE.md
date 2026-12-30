@@ -18,7 +18,8 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 
 ## Reglas
 - Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, juegue los partidos que juegue.
-- Un solo partido por persona en cada juego (`rounds` = 1, sin opción en pantalla). Si no da justo, juegan de más los menos posibles y se reparte entre los juegos (`drawGames`). Con 7: 4 partidos en los uno contra uno y 2 en parejas, y uno juega dos.
+- Partidos por persona (`rounds`, de 1 a 4 en pantalla, arranca en 1): son por juego y los mismos para todos. Si no da justo, juegan de más los menos posibles y se reparte entre los juegos (`drawGames`). Con 7 y uno: 4 partidos en los uno contra uno y 2 en parejas, y uno juega dos.
+- Se cambian cuando sea, también con el juego empezado, en Organizar, Juegos: `changeRounds` mueve lo menos posible y `set_rounds` guarda todo junto. No toca lo jugado ni lo que ya tiene equipos. Al subir solo suma; al bajar saca lo que sobra. Cambiar `games.rounds` por otro lado deja partidos de menos (`needsRedraw` lo avisa).
 - Todos juegan cada juego al menos una vez, con cualquier formato y aunque cambien la gente o los juegos (`todos.test.ts`). Si a alguien le falta partido, Hoy le pide al organizador volver a sortear (`needsRedraw`), y antes de cerrar se ve a quién le falta jugar (`unplayed`). Un juego en parejas necesita cuatro personas.
 - Los juegos son abiertos: se agregan durante el día, tantos como quieran.
 - Hay campeón solo cuando el organizador cierra el torneo, aunque ya se haya jugado todo. No se puede cerrar con juegos sin sortear.

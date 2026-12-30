@@ -60,6 +60,7 @@ export const escenas: Escena[] = [
   ...['iguales', 'por partes', 'por montos'].map((x, i): Escena => ({ nombre: 'cambiar un gasto: ' + x, hash: `#gasto/${caja[i ? i + 1 : 0]}/cambiar`, datos: sorteado, quien: 'dueño' })),
   { nombre: 'gasto nuevo: falta el nombre', hash: '#gasto', datos: sorteado, tocar: ['Agregar gasto'] },
   { nombre: 'organizador: un juego abierto', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados'] },
+  { nombre: 'organizador: un partido más por persona', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['Carrera de embolsados', '2'] },
   { nombre: 'organizador: agregar un juego', hash: '#juegos', datos: sorteado, quien: 'dueño', tocar: ['+ Agregar un juego'] },
   { nombre: 'organizador: alguien quedó sin partido', datos: faltaAlguien, quien: 'dueño' },
   { nombre: 'organizador: a quién le falta jugar', hash: '#cierre', datos: faltaAlguien, quien: 'dueño' },

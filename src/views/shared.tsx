@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Notice, replacePending, rpc, run, supabase } from '../lib/db'
-import { drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
+import { changeRounds, drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 import { Icon } from './Icon'
 
@@ -88,6 +88,17 @@ export function redraw(s: Snapshot, games: Game[], players: Player[]) {
   if (!games.length) return Promise.resolve()
   const next = drawGames(games, players, s.matches.filter(m => isPlayed(m) || !games.some(g => g.id === m.game_id)), Math.random, s.tournament.survey_done_at ? s.answers : {})
   return run(replacePending(s.tournament.id, games.map(g => g.id), next))
+}
+/** Los partidos por persona que se pueden elegir. La base admite hasta 6. */
+export const ROUNDS = [1, 2, 3, 4]
+/** Qué cambia si ese juego pasa a tener esos partidos por persona, y cómo guardarlo todo junto. */
+export function planRounds(s: Snapshot, g: Game, rounds: number) {
+  const { remove, add } = changeRounds(s, g, rounds, s.tournament.survey_done_at ? s.answers : {})
+  const seen = s.matches.filter(m => m.game_id === g.id), after = [...seen.filter(m => !remove.includes(m)), ...add]
+  const inOf = (ms: { side_a: string[]; side_b: string[] }[], p: Player) => ms.filter(m => [...m.side_a, ...m.side_b].includes(p.id)).length
+  // Quiénes quedan con más que el resto: `ahead`, porque ya los jugaron; los demás, porque no da justo.
+  const extra = activeOf(s).map(p => ({ p, n: inOf(after, p), ahead: inOf(seen.filter(m => isPlayed(m) || m.teams_at), p) > rounds })).filter(x => x.n > rounds)
+  return { remove, add, extra, save: () => rpc('set_rounds', { p_game: g.id, p_rounds: rounds, p_seen: seen.map(m => m.id), p_remove: remove.map(m => m.id), p_add: add }) }
 }
 /** Marca que alguien no juega, o que volvió. Lo jugado queda y se sortea de nuevo lo pendiente.
  * Antes del sorteo cambia también cuántos se esperan: si no, el cuestionario quedaría cerrado para los demás. */

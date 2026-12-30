@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { invites, replacePending, run, supabase } from '../lib/db'
 import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed } from '../lib/rules'
 import type { Game, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
 import { notOpen } from './Waiting'
-import { Confirm, indexOf, isDrawn, names, Notice, publicLink, redraw, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Comenzar el torneo', cierre: 'Cerrar el torneo' }
 
@@ -103,10 +103,48 @@ const IconPicker = ({ value, onPick }: { value: GameIcon; onPick: (icon: GameIco
   </div>
 )
 
+const RoundsPicker = ({ value, onPick, disabled }: { value: number; onPick: (n: number) => void; disabled?: boolean }) => (
+  <div className="stack"><b>Partidos por persona</b>
+    <div className="rounds" role="group" aria-label="Partidos por persona">{ROUNDS.map(n => <button key={n} type="button" disabled={disabled} aria-pressed={value === n} onClick={() => onPick(n)}>{n}</button>)}</div>
+  </div>
+)
+
+const matches = (n: number) => n === 1 ? '1 partido' : `${n} partidos`
+
+/** Cuántos partidos juega cada uno, igual para todos. Con el juego ya sorteado, primero cuenta qué cambia. */
+function Rounds({ s, g, save }: { s: Snapshot; g: Game; save: Save }) {
+  const [want, setWant] = useState(g.rounds)
+  const [busy, once] = useOnce()
+  const drawn = isDrawn(s, g)
+  const plan = useMemo(() => want === g.rounds ? null : planRounds(s, g, want), [s, g, want])
+  const ahead = plan?.extra.filter(x => x.ahead) ?? [], odd = plan?.extra.filter(x => !x.ahead) ?? []
+  const pick = (n: number) => {
+    setWant(n)
+    if (!drawn && n !== g.rounds) once(async () => { if (!await save(planRounds(s, g, n).save, 'Guardado')) setWant(g.rounds) })
+  }
+  const change = () => once(() => save(plan!.save, `${g.name}: ${matches(want)} por persona`))
+  return (
+    <>
+      <RoundsPicker value={want} onPick={pick} disabled={busy} />
+      {drawn && plan && <div className="stack warn">
+        <p><b>{matches(want)} para cada uno.</b> {plan.remove.length && plan.add.length ? 'Se sortea de nuevo lo que no empezó.'
+          : plan.add.length ? `Se ${plan.add.length === 1 ? 'suma' : 'suman'} ${matches(plan.add.length)}.`
+          : plan.remove.length ? `Se ${plan.remove.length === 1 ? 'saca' : 'sacan'} ${matches(plan.remove.length)} sin jugar.` : 'No cambia ningún partido.'} Lo jugado queda y el juego sigue dando hasta 6 puntos.</p>
+        {odd.length > 0 && <p>No da justo: {names(odd.map(x => `${x.p.name} juega ${x.n}`))}. Cada partido {odd.length === 1 ? 'suyo' : 'de ellos'} vale un poco menos, así nadie saca ventaja.</p>}
+        {ahead.length > 0 && <p>{names(ahead.map(x => x.p.name))} ya {ahead.length === 1 ? 'jugó' : 'jugaron'} más que eso: cuentan todos y entre todos dan los mismos puntos.</p>}
+        {plan.remove.length > 0 && g.team_size === 1 && <p>Si están jugando uno ahora, carguen antes el resultado.</p>}
+        <button className="primary" disabled={busy} onClick={change}>Cambiar para todos</button>
+        <button className="link" disabled={busy} onClick={() => setWant(g.rounds)}>Cancelar</button>
+      </div>}
+    </>
+  )
+}
+
 /** Alta de un juego en el momento: se crea y se sortea de una. */
 export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?: (id: string) => void }) {
   const [name, setName] = useState('')
   const [size, setSize] = useState<1 | 2>(1)
+  const [rounds, setRounds] = useState(1)
   const [draws, setDraws] = useState(false)
   // Mientras no toque ninguno, el dibujo sigue al nombre.
   const [icon, setIcon] = useState<GameIcon | null>(null)
@@ -120,7 +158,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
     if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
     let id = ''
     once(async () => { if (await save(async () => {
-      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds: 1, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
+      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
       if (enough) await redraw(s, [data as Game], s.players)
@@ -135,6 +173,7 @@ export function NewGame({ s, save, onDone }: { s: Snapshot; save: Save; onDone?:
         <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
         <button type="button" aria-pressed={size === 2} onClick={() => setSize(2)}>Parejas</button>
       </div>
+      <RoundsPicker value={rounds} onPick={setRounds} />
       <label className="check"><input type="checkbox" checked={draws} onChange={e => setDraws(e.target.checked)} />Puede terminar empatado</label>
       <button className="primary" disabled={busy}>{enough ? 'Crear y sortear' : 'Crear juego'}</button>
     </form>
@@ -164,6 +203,7 @@ function Games({ s, save, go }: Props) {
             <summary><Icon name={gameIcon(g)} size={30} /><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
             {closed ? null : !g.enabled ? <button onClick={() => set(g, { enabled: true })}>Volver a sumarlo</button> : <div className="stack">
               {!all.length && <label>Formato<select value={g.team_size} onChange={e => set(g, { team_size: +e.target.value as 1 | 2 })}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
+              <Rounds key={g.rounds} s={s} g={g} save={save} />
               <div className="stack"><b>Dibujo</b><IconPicker value={gameIcon(g)} onPick={icon => set(g, { icon }, 'Dibujo cambiado')} /></div>
               <label className="check"><input type="checkbox" checked={g.allow_draw} onChange={e => set(g, { allow_draw: e.target.checked })} />Puede terminar empatado</label>
               {all.length > done && <Confirm onConfirm={() => save(() => redraw(s, [g], s.players), 'Sorteado')}>Sortear de nuevo lo pendiente</Confirm>}

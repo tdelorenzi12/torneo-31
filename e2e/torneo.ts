@@ -9,8 +9,8 @@ export const torneo = {
     survey_size: 7, survey_done_at: null, opened_at: '2026-12-31T12:00:00Z' as string | null,
   },
   games: [
-    { id: id(11), name: 'FIFA', team_size: 1, allow_draw: true, rounds: 2, enabled: true, note: '', position: 0 },
-    { id: id(12), name: 'Metegol', team_size: 2, allow_draw: false, rounds: 2, enabled: true, note: '', position: 1 },
+    { id: id(11), name: 'FIFA', team_size: 1, allow_draw: true, rounds: 1, enabled: true, note: '', position: 0 },
+    { id: id(12), name: 'Metegol', team_size: 2, allow_draw: false, rounds: 1, enabled: true, note: '', position: 1 },
   ],
   players: names.map((name, i) => ({ id: id(21 + i), name, active: true, linked: false })),
   matches: [

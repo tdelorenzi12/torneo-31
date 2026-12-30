@@ -126,9 +126,9 @@ function shuffle<T>(xs: T[], rnd: () => number): T[] {
 }
 
 /**
- * Sortea lo que falta de un juego, respetando lo ya jugado.
- * Sirve para el sorteo inicial (played = []) y para cuando alguien llega tarde o se va.
- * Cada uno juega `rounds` partidos (uno). Si no da justo, se agregan los menos posibles: quien
+ * Sortea lo que falta de un juego, respetando lo que se conserva (`played`).
+ * Sirve para el sorteo inicial (played = []), para cuando alguien llega tarde o se va, y para cambiar los partidos por persona.
+ * Cada uno juega `rounds` partidos, los mismos para todos. Si no da justo, se agregan los menos posibles: quien
  * juega de más es quien menos partidos tiene en los otros juegos (`load`), y cada uno le vale menos.
  */
 export function drawPending(game: Game, players: Player[], played: Match[], rnd = Math.random, answers: Answers = {}, load = new Map<string, number>()): NewMatch[] | null {
@@ -198,6 +198,35 @@ export function drawGames(games: Game[], players: Player[], kept: Match[], rnd =
 }
 
 /**
+ * Cambia cuántos partidos por persona tiene un juego ya sorteado, moviendo lo menos posible: qué partidos se sacan y cuáles se suman.
+ * Lo jugado y lo que ya tiene los equipos sorteados no se toca, aunque alguien quede con más que el resto.
+ * Al subir se conserva todo y se suma lo que falta. Al bajar se sacan los que sobran, dejando para el final los que se proponen jugar ya;
+ * si así alguien jugaría de más sin necesidad, se sortea de nuevo lo que no empezó.
+ */
+export function changeRounds(s: Core, game: Game, rounds: number, answers: Answers = {}, rnd = Math.random): { remove: Match[]; add: NewMatch[] } {
+  const own = s.matches.filter(m => m.game_id === game.id), next = { ...game, rounds }
+  if (!own.length || s.players.filter(p => p.active).length < game.team_size * 2) return { remove: [], add: [] }
+  const plan = (remove: Match[]) => ({ remove, add: drawGames([next], s.players, s.matches.filter(m => !remove.includes(m)), rnd, answers) })
+  const size = (p: { remove: Match[]; add: NewMatch[] }) => p.add.length - p.remove.length
+  if (rounds >= game.rounds) return plan([])
+
+  const loose = own.filter(m => !isPlayed(m) && !m.teams_at), now = new Set(nextUp(s).map(m => m.id))
+  let most: Match[] = []
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const count = new Map<string, number>(), out: Match[] = []
+    own.flatMap(peopleIn).forEach(id => count.set(id, (count.get(id) ?? 0) + 1))
+    for (const m of shuffle(loose, rnd).sort((a, b) => Number(now.has(a.id)) - Number(now.has(b.id)))) {
+      if (peopleIn(m).some(id => count.get(id)! <= rounds)) continue
+      peopleIn(m).forEach(id => count.set(id, count.get(id)! - 1))
+      out.push(m)
+    }
+    if (out.length > most.length) most = out
+  }
+  const few = plan(most), all = plan(loose)
+  return size(all) < size(few) ? all : few
+}
+
+/**
  * Sorteo con cuestionario: parte de uno al azar y va cambiando personas de lugar mientras mejore.
  * Los cambios nunca tocan cuántos partidos juega cada uno.
  */
@@ -262,15 +291,14 @@ export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matche
   return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
 }
 
-/** Juegos ya sorteados donde falta alguien activo o quedó pendiente alguien que se fue: hay que sortear de nuevo. */
+/** Juegos ya sorteados donde a alguien activo le faltan partidos o quedó pendiente alguien que se fue: hay que sortear de nuevo. */
 export function needsRedraw(s: Core): Game[] {
   const active = s.players.filter(p => p.active).map(p => p.id)
   return s.games.filter(g => {
     const all = s.matches.filter(m => m.game_id === g.id)
     if (!g.enabled || !all.length || active.length < g.team_size * 2) return false
     const people = (ms: Match[]) => new Set(ms.flatMap(m => [...m.side_a, ...m.side_b]))
-    const drawn = people(all)
-    return active.some(id => !drawn.has(id)) || [...people(all.filter(m => !isPlayed(m)))].some(id => !active.includes(id))
+    return active.some(id => all.filter(m => peopleIn(m).includes(id)).length < g.rounds) || [...people(all.filter(m => !isPlayed(m)))].some(id => !active.includes(id))
   })
 }
 
