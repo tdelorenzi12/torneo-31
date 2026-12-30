@@ -41,6 +41,19 @@ begin
   update public.tournaments set opened_at = now() where id = t; get diagnostics n = row_count;
   assert n = 0, 'un jugador no lo abre';
 
+  -- Las frases de la espera: solo para quien ya entró.
+  reset role;
+  insert into public.lobby_lines values (t, array['Una', 'Dos']);
+  perform pg_temp.entra(1);
+  assert public.get_lobby(s) = array['Una', 'Dos'] and public.get_lobby('otro') = '{}', 'el jugador las lee';
+  assert pg_temp.dice('select * from public.lobby_lines') like 'permission denied%', 'pero no la tabla';
+  perform pg_temp.entra(0);
+  assert cardinality(public.get_lobby(s)) = 2, 'el dueño también';
+  perform pg_temp.entra(4);
+  assert public.get_lobby(s) = '{}', 'alguien de afuera, no';
+  perform pg_temp.entra(null);
+  assert pg_temp.dice(format('select public.get_lobby(%L)', s)) like 'permission denied%', 'ni sin cuenta';
+
   -- El dueño usa todo. Los demás no ven ni tocan nada de eso.
   perform pg_temp.entra(0);
   insert into public.matches (id, tournament_id, game_id, side_a, side_b) values (m, t, g, array[pg_temp.id(1)], array[pg_temp.id(2)]);

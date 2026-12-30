@@ -62,6 +62,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Los textos no nombran marcas ni modelos de celular. Los pasos que necesita solo un tipo de teléfono se muestran solo ahí, hablando de "este celular".
 - La app lleva de la mano: `Welcome` abre sola lo que falta (`missingStep`) y Hoy muestra un solo próximo paso. Antes de sumar un botón a una sección, pensar si no es un paso de Hoy.
 - Actividades (resultados y avisos del organizador) va arriba de todo en Hoy, antes del próximo paso: lo pidió el dueño. Muestra tres y el resto se abre aparte.
+- Las frases de la sala de espera son chistes internos: viven en `lobby_lines` (se cambian por SQL, sin publicar) y las lee `get_lobby` solo para quien ya tiene cuenta. No escribirlas en el repo, tampoco en pruebas ni en capturas.
 - En la sala de espera no hay nada del torneo para tocar: solo Mi cuenta, activar los avisos y lo que falte de la entrada. Va con la foto de Boni, que eligió el dueño.
 - Navegación como en el iPhone: cuatro secciones que se pasan deslizando (Inicio, Partidos, Tabla, Galería), iguales para todos; las pantallas entran desde la derecha y se vuelve con la flecha o el gesto; un partido se abre en una hoja que se cierra arrastrando. Lo de organizar va en su botón, nunca en la barra. En el medio de la barra va la cámara, que no es una sección: abre una hoja. Lo que se abre encima de otra cosa sin cerrarla (`…/foto/<id>`, `…/camara`) lo separa `layers`.
 - Las secciones reemplazan la dirección (`#tabla`); lo que se abre encima se apila en el historial. Siempre con `go` y `back`.
@@ -75,7 +76,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
 ## Cuidado
-- `get_tournament` es SECURITY DEFINER a propósito y se puede llamar sin cuenta para abrir una invitación. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `survey_answers`, `player_hints`, `photos`, `expense_shares` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
+- `get_tournament` es SECURITY DEFINER a propósito y se puede llamar sin cuenta para abrir una invitación. El aviso del linter de Supabase por esa función es esperado, igual que por las demás funciones para jugadores: cada una comprueba `auth.uid()`. `lobby_lines`, `survey_answers`, `player_hints`, `photos`, `expense_shares` y las tablas `push_*` no tienen políticas a propósito. La función `avisos` no verifica quién llama porque no recibe nada: solo vacía la cola.
 - Con mala señal la sesión guardada puede no renovarse, y la librería avisa como si no hubiera cuenta. Eso no es quedar afuera (`hasAccount`): se muestra la carga con "Probar de nuevo", nunca `Locked`. Lo que lee se corta a los 10 segundos (`patient`); lo que guarda, no.
 - `src/lib/config.ts` solo lleva datos públicos (el repo es público). Nunca la clave `service_role` ni una `sb_secret_`.
 - Antes de publicar: `npm test && npm run build`.

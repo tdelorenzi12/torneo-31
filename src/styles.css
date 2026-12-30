@@ -225,8 +225,8 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .tens { margin: auto; font: 400 min(62vw, 340px)/1 var(--display); color: var(--sun); animation: pop .35s cubic-bezier(.2, 1.5, .5, 1); }
 
 /* La sala de espera, hasta que se abre el torneo */
-.lobby .story-bar { margin-top: 0; } .lobby .me { background: none; box-shadow: none; } .lobby .story-body { padding-top: 6px; } .lobby h1 { font-size: clamp(42px, min(16vw, 8dvh), 72px); } .lobby .seat { width: 36px; height: 36px; }
-.doing { background: #fff; color: var(--ink); border-radius: 24px; box-shadow: 0 6px 0 #24106b; padding: 14px 18px 16px; display: grid; gap: 10px; text-align: center; } .doing .name { font-size: 21px; animation: pop .3s; }
+.lobby .story-bar { margin-top: 0; } .lobby .me { background: none; box-shadow: none; } .lobby .story-body { padding-top: 6px; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); } .lobby h1 { font-size: clamp(42px, min(16vw, 8dvh), 72px); } .lobby .seat { width: 36px; height: 36px; }
+.doing { background: #fff; color: var(--ink); border-radius: 24px; box-shadow: 0 6px 0 #24106b; padding: 14px 18px 16px; display: grid; gap: 10px; text-align: center; } .doing .name { font-size: 21px; line-height: 1.15; min-height: 2.3em; display: grid; place-items: center; text-wrap: balance; overflow-wrap: anywhere; animation: pop .3s; }
 .load { height: 14px; border-radius: 7px; background: #ddd0fb; overflow: hidden; } .load i { display: block; height: 100%; border-radius: 7px; background: repeating-linear-gradient(115deg, #ffd12e 0 14px, #ff9d2e 14px 28px); animation: fill 3.6s ease-out both; } @keyframes fill { from { transform: translateX(-100%); } }
 .bob { animation: bob 2.6s ease-in-out infinite; } @keyframes bob { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-9px); } }
 @media (max-height: 620px) { .load { display: none; } .lobby .story-foot { gap: 10px; } }
