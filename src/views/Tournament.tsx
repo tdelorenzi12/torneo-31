@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAlbum } from '../lib/album'
+import { SPLASH_MS } from '../lib/config'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
@@ -86,10 +87,13 @@ export function TournamentPage({ slug }: { slug: string }) {
   }
   // Se espera un momento a saber quién entró, para no mostrarle la portada a quien ya tiene cuenta.
   const [waited, setWaited] = useState(false)
+  const [seen, setSeen] = useState(false)
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t) }, [])
 
   // Al tocar el aviso de Año Nuevo se ve el saludo, aunque se abra en el navegador.
-  if (install && !greet && (out || s)) return <Install name={s?.players.find(p => p.id === s.invited)?.name} used={out && !!invite} skip={() => { stayInBrowser(); setInstall(false) }} />
+  if (install && !greet && (out || s)) return <Install name={s?.players.find(p => p.id === s.invited)?.name} used={out && !!invite} skip={() => { stayInBrowser(); setInstall(false); setSeen(true) }} />
+  // A Boni se lo ve un rato aunque cargue enseguida, salvo que se venga a ver el saludo de Año Nuevo.
+  if (!seen && !greet) return <Splash offline={status === 'offline'} onSeen={() => setSeen(true)} />
   if (out) return <Locked email={email} invite={!!invite} />
   // Si todavía no empezó hay que saber quién es: quien organiza entra y los demás esperan.
   if (!s || (!ready && (!waited || notOpen(s)))) return <Splash offline={status === 'offline'} />
@@ -104,12 +108,17 @@ export function TournamentPage({ slug }: { slug: string }) {
 }
 
 /** Mientras carga. Si tarda, lo dice y deja probar de nuevo: nadie queda mirando una pantalla sin salida. */
-function Splash({ offline }: { offline: boolean }) {
+function Splash({ offline, onSeen }: { offline: boolean; onSeen?: () => void }) {
+  // El tiempo corre desde que aparece la imagen; si tarda demasiado en bajar, no se la espera.
+  const [shown, setShown] = useState(false)
+  const done = useRef(onSeen)
+  useEffect(() => { const t = setTimeout(() => setShown(true), 2500); return () => clearTimeout(t) }, [])
+  useEffect(() => { if (shown) { const t = setTimeout(() => done.current?.(), SPLASH_MS); return () => clearTimeout(t) } }, [shown])
   const [slow, setSlow] = useState(false)
   useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t) }, [])
   return (
     <div className="splash">
-      <Medal size={240} />
+      <Medal size={240} onReady={() => setShown(true)} />
       <h1>Boni Day</h1>
       <p role="status">{offline ? 'No se pudo cargar. Revisá la conexión: volvemos a probar solos.' : slow ? 'Está tardando más de lo normal. Puede ser la señal.' : 'Cargando el torneo…'}</p>
       {(offline || slow) && <button onClick={() => location.reload()}>Probar de nuevo</button>}
