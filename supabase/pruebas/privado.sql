@@ -21,6 +21,8 @@ begin
   insert into public.tournaments (slug, name) values (s, 'Privado') returning id into t;
   insert into public.players (tournament_id, name) values (t, 'Ana') returning id into p;
   insert into public.players (tournament_id, name) values (t, 'Beto') returning id into q;
+  insert into public.expenses (tournament_id, concept, amount) values (t, 'Carbón', 100);
+  assert jsonb_array_length(public.get_tournament(s) -> 'expenses') = 1, 'el dueño ve los gastos';
   select i.code into code from public.player_invites i where player_id = p;
   select i.code into code2 from public.player_invites i where player_id = q;
   assert code ~ '^[0-9a-f]{32}$' and code <> code2, 'el dueño ve un código distinto por jugador';
@@ -29,6 +31,7 @@ begin
   assert public.get_tournament(s) is null, 'sin cuenta no se ve el torneo';
   assert public.get_tournament(s, 'cualquiera') is null, 'un código inventado no abre';
   assert public.get_tournament(s, code) ->> 'invited' = p::text, 'la invitación abre y dice de quién es';
+  assert public.get_tournament(s, code) -> 'expenses' = '[]', 'pero no trae los gastos';
   assert public.get_photos(s) = '{}', 'sin cuenta no se ven fotos';
   assert pg_temp.falla('select * from public.player_invites'), 'sin cuenta no se leen códigos';
   assert pg_temp.falla(format('select public.push_info(%L)', s)), 'sin cuenta no hay avisos';
@@ -49,6 +52,7 @@ begin
   assert public.get_tournament(s) ->> 'me' = p::text and public.get_tournament(s, code2) ->> 'invited' is null, 'ya adentro, no necesita código';
   assert public.join_tournament(s, null, '', code2) = p, 'y no ocupa el lugar de otro';
   assert public.push_info(s) is not null, 'y puede activar los avisos';
+  assert public.get_tournament(s) -> 'expenses' = '[]' and (select count(*) from public.expenses) = 0, 'los gastos no le llegan';
 
   perform pg_temp.soy(intruso);
   assert public.get_tournament(s, code) is null, 'una invitación usada no abre';

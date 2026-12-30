@@ -40,7 +40,7 @@ test('un jugador recorre las cuatro secciones y las novedades', async ({ page })
   await expect(page.getByText('Van 1 de 3 partidos')).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Secciones' })
-  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Cuentas', 'Comida']]) {
+  for (const [name, text] of [['Hoy', 'FIFA'], ['Partidos', 'Beto'], ['Tabla', 'Maximiliano Fernández'], ['Galería', 'La noche']]) {
     await nav.getByRole('button', { name }).click()
     await expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
     const section = page.getByRole('region', { name, exact: true })
@@ -50,6 +50,14 @@ test('un jugador recorre las cuatro secciones y las novedades', async ({ page })
     expect(extra, `${name} se sale de la pantalla`).toBeLessThanOrEqual(0)
   }
   await expect(page.getByRole('button', { name: 'Organizar' })).toHaveCount(0)
+
+  // Las cuentas están a la vista, pero solo entra quien organiza: ni con la dirección.
+  await nav.getByRole('button', { name: 'Hoy' }).click()
+  await expect(page.getByRole('button', { name: 'Cuentas beta' })).toBeDisabled()
+  await page.goto(link + '#cuentas')
+  await expect(nav.getByRole('button', { name: 'Hoy' })).toBeEnabled()
+  await expect(page).toHaveURL(/#hoy$/)
+  await expect(page.getByText('Los gastos')).toHaveCount(0)
 
   await page.goto(link + '#novedades')
   // Hoy también muestra la última novedad, y durante la transición están las dos.
@@ -216,8 +224,7 @@ test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momen
   await page.keyboard.press('Escape')
   await expect(viewer).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'La noche' }).locator('.thumb img')).toHaveCount(1)
-  await page.goBack()
-  await expect(page.locator('.album')).toHaveCount(0)
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Galería' })).toHaveAttribute('aria-current', 'page')
 
   // Sobre un partido: al cerrar la foto, la hoja sigue abierta.
   await page.goto(link + '?otro#partido/' + torneo.matches[0].id)

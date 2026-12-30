@@ -5,7 +5,7 @@ import { Face } from './Face'
 import { Icon } from './Icon'
 import { Confirm, indexOf, money, num, useOnce, type Props } from './shared'
 
-/** Cuentas: cuánto paga cada uno y de dónde sale. */
+/** Cuentas: cuánto paga cada uno y de dónde sale. Solo para quien organiza. */
 export function Money({ s, edit, save, go }: Props) {
   const t = s.tournament
   const bill = splitExpenses(s.expenses, t.payers ?? s.players.length, Number(t.discount))

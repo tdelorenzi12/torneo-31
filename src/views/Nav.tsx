@@ -2,7 +2,7 @@ import { Children, Fragment, useCallback, useEffect, useLayoutEffect, useRef, us
 import { createPortal, flushSync } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 
-export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['cuentas', 'Cuentas']] as const
+export const TABS = [['hoy', 'Hoy'], ['partidos', 'Partidos'], ['tabla', 'Tabla'], ['galeria', 'Galería']] as const
 const isTab = (x: string) => TABS.some(([k]) => k === x)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -29,7 +29,8 @@ const isSheet = (over: string) => isMatch(over) || !!layers(over)[1]
 
 /** Las secciones reemplazan la dirección; lo que se abre encima se apila, así volver (botón o gesto) lo cierra. */
 export function useRoute(parentOf: (over: string) => string) {
-  const read = (tab: string): Route => { const h = decodeURIComponent(location.hash.slice(1)); return isTab(h) || !h ? { tab: h || 'hoy', over: '' } : { tab, over: h } }
+  // `i=`: el código de una invitación, que queda en la dirección hasta sumarse. No es una pantalla.
+  const read = (tab: string): Route => { const h = decodeURIComponent(location.hash.slice(1)); return isTab(h) ? { tab: h, over: '' } : !h || h.startsWith('i=') ? { tab: 'hoy', over: '' } : { tab, over: h } }
   const [route, setRoute] = useState(() => read('hoy'))
   const depth = useRef<number>(history.state?.depth ?? 0)
   const now = useRef(route); now.current = route

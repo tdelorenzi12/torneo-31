@@ -32,7 +32,7 @@ export function revisar(c: Celular): string[] {
     // Con menos de 16, el iPhone agranda toda la página al tocar el campo y la deja así.
     if (el.matches('input:not([type=file], [type=checkbox]), select, textarea') && parseFloat(getComputedStyle(el).fontSize) < 16) mal.add(`letra de ${getComputedStyle(el).fontSize} en ${di(el.closest('label') ?? el)}`)
     const s = getComputedStyle(el)
-    if (!['visible', 'clip'].includes(s.overflowX) && !el.matches('.pager, .strip, .slides, input, svg, .says *') && el.scrollWidth > el.clientWidth + 1) mal.add(`se sale ${el.scrollWidth - el.clientWidth} px de costado: ${di(el)}`)
+    if (!['visible', 'clip'].includes(s.overflowX) && !el.matches('.pager, .slides, input, svg, .says *') && el.scrollWidth > el.clientWidth + 1) mal.add(`se sale ${el.scrollWidth - el.clientWidth} px de costado: ${di(el)}`)
     if (!el.closest('.says') && s.webkitLineClamp !== 'none' && s.webkitLineClamp && el.scrollHeight > el.clientHeight + 3) mal.add(`título recortado: ${di(el)}`)
     if (el.matches('.board li') && el.querySelector('.says')!.getBoundingClientRect().height > el.getBoundingClientRect().height) mal.add(`el texto pisa al de al lado: ${di(el)}`)
     if (el.matches('button:not(.link), .pick, summary') && el.getBoundingClientRect().height < 40) mal.add(`botón de ${px(el.getBoundingClientRect().height)} de alto: ${di(el)}`)

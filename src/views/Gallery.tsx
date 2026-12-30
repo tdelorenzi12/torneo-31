@@ -65,14 +65,16 @@ function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => voi
   return <button ref={box} className="thumb" aria-label={label(s, p)} onClick={() => open('foto/' + p.id)}>{url && <img src={url} alt="" />}</button>
 }
 
+const count = (n: number) => `${n} ${n === 1 ? 'foto' : 'fotos'}`
+
 /** En Hoy: la tapa del álbum. */
 export function AlbumCard({ album, go }: Pick<All, 'album' | 'go'>) {
   const n = album?.photos.length ?? 0
   return (
-    <button className="album-card with-boni" onClick={() => go('album')}>
+    <button className="album-card with-boni" onClick={() => go('galeria')}>
       <Boni />
       <h2>El álbum<br />del 31</h2>
-      <span>{n ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : 'Sumá la primera foto'}</span>
+      <span>{n ? count(n) : 'Sumá la primera foto'}</span>
       <span className="open">Abrir</span>
     </button>
   )
@@ -86,29 +88,43 @@ const momentsOf = (s: Snapshot, album: Album | null): { id: string; name: string
   ...s.games.map(g => ({ id: g.id, name: g.name, icon: gameIcon(g), photos: (album?.photos ?? []).filter(p => p.game === g.id) })),
 ]
 
-/** El álbum por momentos: la noche y cada juego. Con `only`, todas las de uno. */
-export function AlbumScreen({ s, album, mine, go, back, only, above, covered }: All & Over & { only: string; covered: boolean }) {
-  const all = album?.photos ?? [], moments = momentsOf(s, album)
-  const one = moments.find(m => m.id === only)
+const Empty = () => <div className="card stack">
+  <h2>Todavía no hay fotos</h2>
+  <p>Los partidos, la cena, el brindis: todo lo que quieran recordar del 31. Las ven solo los del torneo.</p>
+</div>
+
+const SOME = 6
+
+/** La sección Galería: la noche y cada juego, con las últimas de cada uno. */
+export function Gallery({ s, album, go, above }: All & Over) {
+  const some = momentsOf(s, album).filter(m => m.photos.length)
+  return (
+    <div className="gallery">
+      <div className="album-card cover with-boni"><Boni /><h2>El álbum<br />del 31</h2>{!!album?.photos.length && <span>{count(album.photos.length)}</span>}</div>
+      <div className="moments">
+        {!album ? <p role="status">Cargando las fotos…</p> : !some.length ? <Empty /> : some.map(m => (
+          <section key={m.id} aria-label={m.name}>
+            <div className="row"><Icon name={m.icon} /><h2 className="grow">{m.name}</h2>{m.photos.length > SOME && <button className="link" aria-label={`Ver todas las de ${m.name}`} onClick={() => go('album/' + m.id)}>Ver las {m.photos.length}</button>}</div>
+            <div className="grid">{m.photos.slice(0, SOME).map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Todas las fotos de un juego, o de la noche. */
+export function AlbumScreen({ s, album, mine, back, only, above, covered }: All & Over & { only: string; covered: boolean }) {
+  const one = momentsOf(s, album).find(m => m.id === only)
   return (
     <div className="screen album" inert={covered}>
       <div className="scroll">
-        <div className={`album-top ${one ? 'filtered' : 'with-boni'}`}>
-          {!one && <Boni />}
+        <div className="album-top">
           <button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button>
-          <h1>{one ? one.name : <>El álbum<br />del 31</>}</h1>
+          <h1>{one?.name ?? 'Galería'}</h1>
         </div>
         <div className="moments">
-          {!album ? <p role="status">Cargando las fotos…</p> : !(one?.photos ?? all).length ? <div className="card stack">
-            <h2>Todavía no hay fotos</h2>
-            <p>Los partidos, la cena, el brindis: todo lo que quieran recordar del 31. Las ven solo los del torneo.</p>
-          </div> : one ? <div className="grid">{one.photos.map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>
-            : moments.filter(m => m.photos.length).map(m => (
-              <section key={m.id} aria-label={m.name}>
-                <div className="row"><Icon name={m.icon} /><h2 className="grow">{m.name}</h2>{m.photos.length > 2 && <button className="link" aria-label={`Ver todas las de ${m.name}`} onClick={() => go('album/' + m.id)}>Ver todas</button>}</div>
-                <div className="strip">{m.photos.slice(0, 12).map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>
-              </section>
-            ))}
+          {!album ? <p role="status">Cargando las fotos…</p> : !one?.photos.length ? <Empty /> : <div className="grid">{one.photos.map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>}
         </div>
       </div>
       {mine && <button className="cam" aria-label="Sumar una foto" onClick={() => above('camara')}><Icon name="fotos" size={32} /></button>}
