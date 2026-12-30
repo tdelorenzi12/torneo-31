@@ -22,6 +22,8 @@ Textos de la interfaz en español rioplatense. El organizador carga todo; los in
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
 - La barra de abajo tiene cuatro secciones iguales para todos. Lo de organizar va en su botón, nunca en la barra.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
+- "¿Quién sos?" se guarda solo en el teléfono (`localStorage`) y no da permisos: muestra cuándo te toca y tus partidos.
+- Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va fijo en Partidos.
 
 ## Cuidado
 - `get_tournament` es SECURITY DEFINER a propósito: el slug lleva 12 caracteres al azar. El aviso del linter de Supabase por esa función es esperado.

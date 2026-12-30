@@ -1,1 +1,1 @@
-{"name":"Boni Day","short_name":"Boni Day","start_url":"/","display":"standalone","background_color":"#5a2fd6","theme_color":"#5a2fd6","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"Boni Day","short_name":"Boni Day","display":"standalone","background_color":"#5a2fd6","theme_color":"#5a2fd6","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]}

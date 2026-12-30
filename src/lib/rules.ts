@@ -193,6 +193,15 @@ export function nextUp(s: Core): Match[] {
   return out
 }
 
+/** Lo próximo de una persona: `now` si está entre los que se proponen jugar ya. */
+export function nextFor(s: Core, playerId: string): { match: Match; now: boolean } | null {
+  const mine = (m: Match) => m.side_a.includes(playerId) || m.side_b.includes(playerId)
+  const ready = nextUp(s).find(mine)
+  if (ready) return { match: ready, now: true }
+  const later = counted(s).filter(m => !isPlayed(m) && mine(m)).sort((a, b) => a.position - b.position)[0]
+  return later ? { match: later, now: false } : null
+}
+
 export function splitExpenses(expenses: Expense[], payers: number, discount: number) {
   const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
   if (!total || payers < 2) return null
