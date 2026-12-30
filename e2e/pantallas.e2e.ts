@@ -117,6 +117,32 @@ test('sin conexión avisa y sigue probando', async ({ page }) => {
   await expect(page.getByText('No se pudo cargar')).toBeVisible()
 })
 
+test('quien ya tiene cuenta y abre con mala señal no queda afuera ni esperando sin salida', async ({ page }) => {
+  await fromIcon(page)
+  await page.clock.install({ time: new Date('2026-12-31T18:00:00Z') })
+  // La sesión está vencida y renovarla nunca contesta: es lo que pasa al abrir la app con la señal cortada.
+  await page.addInitScript(() => localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 1, user: { id: 'u', email: 'ana@prueba.com' } })))
+  await fakeBase(page, null)
+  await page.route(/\/auth\/v1\/token/, () => {})
+  await page.goto(link)
+  await expect(page.getByText('Cargando el torneo…')).toBeVisible()
+  await page.clock.runFor(9000)
+  await expect(page.getByRole('button', { name: 'Probar de nuevo' })).toBeVisible()
+  // Pasado el tiempo de todos los intentos, sigue sin saberse quién es: no es lo mismo que no estar invitado.
+  for (let i = 0; i < 12; i++) await page.clock.runFor(10000)
+  await expect(page.getByText('Es solo para invitados')).toHaveCount(0)
+  await expect(page.getByText('No se pudo cargar')).toBeVisible()
+  // Vuelve la señal: entra solo, sin tocar nada.
+  await page.unroute(/\/auth\/v1\/token/)
+  await page.route(/\/auth\/v1\/token/, route => route.fulfill({ json: { access_token: 'a.b.c', refresh_token: 's', token_type: 'bearer', expires_in: 3600, expires_at: 1798750000, user: { id: 'u', email: 'ana@prueba.com' } }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  await page.route(/get_tournament/, route => route.fulfill({ json: { ...torneo, me: torneo.players[0].id }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  // De a poco: si el reloj simulado salta 10 segundos juntos, corta el pedido antes de que llegue la respuesta.
+  await expect(async () => {
+    await page.clock.runFor(3000)
+    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible({ timeout: 100 })
+  }).toPass({ intervals: [50], timeout: 20000 })
+})
+
 test('la entrada pide el mail', async ({ page }) => {
   await fakeBase(page, null)
   await page.goto('/')
