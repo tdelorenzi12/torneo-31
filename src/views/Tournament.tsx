@@ -3,8 +3,8 @@ import { useAlbum } from '../lib/album'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
-import { asksFor, isPlayed } from '../lib/rules'
-import type { Snapshot } from '../lib/types'
+import { announced, asksFor, isPlayed } from '../lib/rules'
+import type { Match, Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
 import { AddPhoto, AlbumScreen, MatchPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
@@ -17,12 +17,12 @@ import { NewGame, Organize, SECTIONS } from './Organize'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
-import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
+import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
 const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || 'hoy' : over.startsWith('album/') ? 'album' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : over === 'gasto' || over === 'reparto' ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
-const TITLES: Record<string, string> = { novedades: 'Novedades', perfil: 'Mi cuenta' }
+const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', gasto: 'Un gasto nuevo', reparto: 'Quiénes pagan', ...SECTIONS }
 
 /** El código de la invitación va después del # para que no quede en registros de servidores ni en vistas previas. */
@@ -100,8 +100,35 @@ export function TournamentPage({ slug }: { slug: string }) {
     <Photos value={s.players.map(p => photos[p.id])}>
       <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} />
       <NewYear s={s} open={greet} onClose={() => setGreet(false)} />
+      {inside && <Results s={s} hold={!!msg} />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
+  )
+}
+
+/** Anuncia a quien tiene la app abierta cada resultado que queda firme. Con la app cerrada, lo mismo llega como aviso al celular. */
+function Results({ s, hold }: { s: Snapshot; hold: boolean }) {
+  const before = useRef(s.matches)
+  const [queue, setQueue] = useState<Match[]>([])
+  useEffect(() => {
+    const fresh = announced(before.current, s.matches).filter(m => gameOf(s, m)?.enabled)
+    before.current = s.matches
+    // Al volver después de un rato puede haber muchos: se muestran los últimos y el resto queda en Actividades.
+    if (fresh.length) setQueue(q => [...q, ...fresh].slice(-3))
+  }, [s])
+  const m = queue[0]
+  useEffect(() => {
+    if (!m || hold) return
+    const t = setTimeout(() => setQueue(q => q.slice(1)), 6000)
+    return () => clearTimeout(t)
+  }, [m, hold])
+  if (!m || hold) return null
+  const g = gameOf(s, m), draw = m.score_a === m.score_b
+  return (
+    <div key={m.id + m.review_at} className={`result row ${tint(s, g)}`} role="status">
+      <span className="faces">{(draw ? peopleOf(m) : m.score_a! > m.score_b! ? m.side_a : m.side_b).slice(0, 2).map((id, i) => <Face key={id} index={indexOf(s, id)} size={peopleOf(m).length > 2 ? 44 : 52} crown={!draw && !i} />)}</span>
+      <span className="grow"><small>{g.name}</small><b className="name">{sentence(s, m)}</b></span>
+    </div>
   )
 }
 

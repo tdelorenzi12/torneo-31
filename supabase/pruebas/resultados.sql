@@ -126,3 +126,46 @@ begin
   update public.tournaments set closed_at = now() where id = pg_temp.u(9);
   perform pg_temp.como(2); perform pg_temp.falla(format('select public.confirm_result(%L, 1, 0)', duelo), '%cerrado%');
 end $$;
+
+-- A quién le llega cada resultado firme.
+create function pg_temp.llego(p_titulo text) returns text language sql as $$
+  select coalesce(string_agg(right(p.user_id::text, 1), '' order by p.user_id), '') from public.push_sends s
+    join public.push_phones p on p.id = s.phone_id join public.push_notices n on n.id = s.notice_id where n.title = p_titulo $$;
+create function pg_temp.limpiar() returns void language sql as $$ delete from public.push_sends; delete from public.push_notices where id like 'partido-%' $$;
+
+do $$
+declare
+  duelo uuid := pg_temp.u(7);
+  m public.matches;
+begin
+  update public.tournaments set closed_at = null where id = pg_temp.u(9);
+  perform pg_temp.como(0); perform public.record_result(duelo, null, null, true); perform pg_temp.limpiar();
+
+  -- Cargado sin confirmar: todavía no se anuncia. Confirmado: a todos, una vez.
+  perform pg_temp.como(1); perform public.record_result(duelo, 3, 1, false);
+  assert pg_temp.llego('Resultado de Ping pong') = '', 'sin confirmar no se anuncia';
+  perform pg_temp.como(2); perform public.confirm_result(duelo, 3, 1); perform public.confirm_result(duelo, 3, 1);
+  assert pg_temp.llego('Resultado de Ping pong') = '01234', 'confirmado llega a todos, una vez';
+  assert (select body = 'J1 le ganó a J2 3 a 1.' and hash = 'partido/' || duelo from public.push_notices where title = 'Resultado de Ping pong'), 'texto';
+
+  -- Una corrección también se cuenta; borrar, no.
+  perform pg_temp.limpiar(); perform pg_temp.como(0); perform public.record_result(duelo, 1, 3, true);
+  assert pg_temp.llego('Resultado corregido: Ping pong') = '01234', 'corregido';
+  perform pg_temp.limpiar(); perform public.record_result(duelo, null, null, true);
+  assert not exists (select 1 from public.push_sends), 'borrar no se anuncia';
+
+  -- Lo que carga quien organiza sin jugar ya queda firme. Quien se fue no recibe nada.
+  update public.players set active = false where id = pg_temp.u(4);
+  perform public.record_result(duelo, 1, 0, false);
+  assert pg_temp.llego('Resultado de Ping pong') = '0123', 'cargado por quien organiza';
+  update public.players set active = true where id = pg_temp.u(4);
+
+  -- En discusión nadie se entera; cuando se define, cada celular recibe un solo aviso.
+  perform public.record_result(duelo, null, null, true); perform pg_temp.limpiar();
+  perform pg_temp.como(1); perform public.record_result(duelo, 1, 0, false);
+  perform pg_temp.como(2); perform public.record_result(duelo, 0, 1, false);
+  assert pg_temp.llego('Resultado de Ping pong') = '' and (select review = 'disputed' from public.matches where id = duelo), 'en discusión';
+  perform pg_temp.limpiar(); select * into m from public.matches where id = duelo;
+  perform set_config('request.jwt.claim.sub', m.referee::text, true); perform public.record_result(duelo, 0, 1, true);
+  assert pg_temp.llego('Resultado de Ping pong') = '034' and pg_temp.llego('Resultado definido: Ping pong') = '12', 'definido';
+end $$;
