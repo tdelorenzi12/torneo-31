@@ -10,8 +10,11 @@ import { Login } from './Login'
 import { slide } from './Nav'
 import { activeOf, Confirm, indexOf, names as list, nameOf, peopleOf, recall, remember, tint, useOnce, versus, type Props } from './shared'
 
+/** La foto de fondo de la entrada. Los bordes ya vienen transparentes: se funde sola con el violeta. */
+export const Boni = () => <img className="boni" src="/boni.webp" width={1220} height={1300} alt="" />
+
 /** Una página de la historia: ocupa toda la pantalla, dice una cosa y tiene un botón para seguir. */
-export function Page({ color, step, back, close, title, children, foot }: { color: string; step?: [at: number, of: number]; back?: () => void; close?: () => void; title?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
+export function Page({ color, step, back, close, title, children, foot, hero }: { color: string; hero?: ReactNode; step?: [at: number, of: number]; back?: () => void; close?: () => void; title?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
   return (
     <div className={`story ${color}`}>
       <div className="story-top">
@@ -21,6 +24,7 @@ export function Page({ color, step, back, close, title, children, foot }: { colo
           {close && <button className="round end" aria-label="Cerrar" onClick={close}><Icon name="close" size={20} /></button>}
         </div>}
       </div>
+      {hero && <div className="hero">{hero}</div>}
       <div className="story-body">{title && <h1>{title}</h1>}{children}</div>
       {foot && <div className="story-foot">{foot}</div>}
     </div>
@@ -158,18 +162,18 @@ export function Welcome(props: Props & { ready: boolean; invite: string; redo?: 
 function Cover({ s, guest, games, join, enter }: { s: Snapshot; guest?: Player; games: number; join: () => void; enter: () => void }) {
   const t = s.tournament, inside = activeOf(s).filter(p => p.linked)
   const day = when(t.event_date)
-  // Si todavía no hay nadie, los personajes hacen de público.
-  const crowd = inside.length ? inside.slice(0, 7).map(p => indexOf(s, p.id)) : [1, 0, 3, 5, 4]
+  // "Boni Day" va grande, y lo que siga en el nombre, abajo y más chico.
+  const [, big, rest] = t.name.match(/^(boni day)\s+(.+)$/i) ?? ['', t.name, '']
   return (
     <div className="story cover">
       <div className="story-body">
         {day && <p className="day">{day}</p>}
-        <h1>{t.name}</h1>
-        <p>{games > 0 && `${games} ${games === 1 ? 'juego' : 'juegos'} y una sola corona. `}Quien gana paga {Number(t.discount).toLocaleString('es-AR')}% menos.</p>
+        <h1>{rest ? <><span className="tight">{big}</span> <small>{rest}</small></> : big}</h1>
       </div>
-      <div className="crowd" aria-hidden="true">{crowd.map((i, n) => <Face key={n} index={i} size={n % 2 ? 128 : 104} crown={n === 1} />)}</div>
       <div className="story-foot">
-        <p>{guest && <>Esta invitación es para <b>{guest.name}</b>. </>}{inside.length > 0 && `${inside.length === 1 ? 'Ya está' : 'Ya están'} ${list(inside.map(p => p.name))}.`}</p>
+        <Boni />
+        <p>{games > 0 && `${games} ${games === 1 ? 'juego' : 'juegos'} y una sola corona. `}Quien gana paga {Number(t.discount).toLocaleString('es-AR')}% menos.</p>
+        <p className="small">{guest && <>Esta invitación es para <b>{guest.name}</b>. </>}{inside.length > 0 && `${inside.length === 1 ? 'Ya está' : 'Ya están'} ${list(inside.map(p => p.name))}.`}</p>
         <button className="primary" onClick={join}>Sumarme</button>
         <button className="link" onClick={enter}>Ya tengo cuenta</button>
       </div>
