@@ -162,3 +162,24 @@ test.describe('en una computadora', () => {
     await expect(page.getByRole('heading', { name: 'Es solo para invitados' })).toBeVisible()
   })
 })
+
+test('si el rival cargó un resultado, la pregunta se abre sola; si no coinciden, cada uno ve las dos versiones', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const [ana, beto, , dani] = torneo.players.map(p => p.id), [duel, ...rest] = torneo.matches
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const see = (me: string, match: object) => ({ ...torneo, me, players, matches: [{ ...duel, loaded_by: ana, review_at: '2026-12-31T15:00:00Z', ...match }, ...rest] })
+  await fakeBase(page, see(beto, { review: 'pending' }))
+  await page.goto(link)
+  const sheet = page.getByRole('dialog', { name: 'Partido' })
+  await expect(sheet.getByText('Ana le ganó a Beto 3 a 1')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Sí, fue así' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'No, salió distinto' }).click()
+  await expect(sheet.getByRole('heading', { name: '¿Cómo salió, entonces?' })).toBeVisible()
+
+  await page.unrouteAll()
+  await fakeBase(page, see(dani, { review: 'disputed', alt_a: 1, alt_b: 3, alt_by: beto, referee: dani }))
+  await page.goto(link + '?otro')
+  await expect(sheet.getByRole('button', { name: 'Tocá lo que pasó' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Beto le ganó a Ana 3 a 1' }).click()
+  await expect(sheet.getByRole('button', { name: 'Fue así', exact: true })).toBeEnabled()
+})

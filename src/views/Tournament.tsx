@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
-import { isPlayed } from '../lib/rules'
+import { asksFor, isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Photos } from './Face'
 import { Icon } from './Icon'
@@ -54,8 +54,9 @@ export function TournamentPage({ slug }: { slug: string }) {
 
   // Al tocar el aviso de las 12 se abre el saludo. Se saca de la dirección para que no vuelva a salir al recargar.
   const [greet, setGreet] = useState(() => { const asked = location.hash === '#feliz'; if (asked) history.replaceState(history.state, '', '#hoy'); return asked })
+  // También al entrar o salir de la cuenta: así los avisos de un partido van al celular de quien juega.
+  useEffect(() => { if (ready) keepPush(slug).catch(() => {}) }, [slug, email, ready]) // sin conexión: se prueba la próxima vez
   useEffect(() => {
-    keepPush(slug).catch(() => {}) // sin conexión: se prueba la próxima vez
     if (!('serviceWorker' in navigator)) return
     const told = (e: MessageEvent) => { if (e.data?.go === 'feliz') setGreet(true) }
     navigator.serviceWorker.addEventListener('message', told)
@@ -118,6 +119,24 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline }: Pick<Prop
   const slug = s.tournament.slug
   const [offer, setOffer] = useState(() => offersPush(slug))
   useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
+
+  // Tocar el aviso de un partido con la app ya abierta.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const told = (e: MessageEvent) => { if (String(e.data?.go).startsWith('partido/')) go(e.data.go) }
+    navigator.serviceWorker.addEventListener('message', told)
+    return () => navigator.serviceWorker.removeEventListener('message', told)
+  }, [go])
+  // Si alguien espera una respuesta, la hoja se abre sola, una vez por pedido y sin tapar otra cosa abierta. Después queda en Hoy.
+  const shown = useRef(new Set<string>())
+  const ask = s.tournament.closed_at ? undefined : asksFor(s, mine, edit)[0], asked = ask ? ask.id + ask.review_at : ''
+  const free = !(offer && !s.invited) && !over && !alone && (entry === 'auto' || entry === 'closed')
+  useEffect(() => {
+    if (!ask || !free || shown.current.has(asked)) return
+    shown.current.add(asked)
+    go('partido/' + ask.id)
+  }, [asked, free, go])
+
   if (alone || (entry !== 'auto' && entry !== 'closed')) return <Welcome {...props} ready={ready} invite={invite} redo={entry === 'again'} done={close} />
   if (offer && ready && !s.invited) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />

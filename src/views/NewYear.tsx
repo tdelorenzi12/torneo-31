@@ -43,7 +43,7 @@ export function Eve({ s, go }: Pick<Props, 's' | 'go'>) {
   if (now >= MIDNIGHT || (on && !soon)) return null
   return (
     <div className="host eve row">
-      <span className="grow">{soon ? <><b className="name">Faltan {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><br />para el 2027, Apóstoles</> : <b>A las 12 del 31, un aviso de Año Nuevo para los Apóstoles.</b>}</span>
+      <span className="grow">{soon ? <><b className="name">Faltan {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><br />para el 2027, Apóstoles</> : <b>Activá los avisos: para confirmar resultados y para el saludo de las 12.</b>}</span>
       {!on && <button onClick={() => go('avisos')}>Activar</button>}
     </div>
   )
@@ -91,7 +91,7 @@ export function Avisos({ slug, done }: { slug: string; done: () => void }) {
   )
   return (
     <Page color="night" close={done} title="Recibamos juntos el 2027" foot={<>{problem}<button className="primary" disabled={busy} onClick={activate}>{busy ? 'Un segundo…' : 'Activar avisos'}</button></>}>
-      <p>El 31 te avisamos en el celular, aunque tengas la app cerrada. Cuando te pregunte, tocá Permitir.</p>
+      <p>El 31 te avisamos en el celular, aunque tengas la app cerrada. También cuando te toque confirmar un resultado. Cuando te pregunte, tocá Permitir.</p>
       <Times />
     </Page>
   )

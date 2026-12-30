@@ -17,6 +17,14 @@ export type Match = {
   score_a: number | null; score_b: number | null; played_at: string | null; position: number
   /** En parejas, cuándo se sortearon los equipos. Antes de eso, los lados son provisorios. */
   teams_at?: string | null
+  /** Cómo está el resultado: falta que confirme el otro lado, no coinciden, confirmado, o definido por un tercero. Vacío: lo cargó quien organiza. */
+  review?: 'pending' | 'disputed' | 'ok' | 'ruled' | null
+  review_at?: string | null
+  loaded_by?: string | null
+  /** La versión del otro lado, mientras no coinciden. */
+  alt_a?: number | null; alt_b?: number | null; alt_by?: string | null
+  /** Quién define. En una discusión sin nadie, define quien organiza. */
+  referee?: string | null
 }
 export type News = { id: string; body: string; created_at: string }
 export type Expense = { id: string; concept: string; amount: number }

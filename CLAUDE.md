@@ -4,7 +4,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 
 ## Dónde está cada cosa
 - `src/lib/rules.ts`: reglas puras (sorteo, puntos, campeón, cuentas). Todo cambio de reglas va acá, con su prueba en `rules.test.ts`.
-- `src/lib/db.ts`: Supabase. Los del torneo leen con la función `get_tournament(slug, invitación)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams` y `record_result`.
+- `src/lib/db.ts`: Supabase. Los del torneo leen con la función `get_tournament(slug, invitación)`; el dueño escribe directo en las tablas (RLS) y el resto solo por funciones: `join_tournament`, `set_alias`, `submit_survey`, `first_draw`, `draw_teams`, `record_result`, `confirm_result` y `pass_referee`. El organizador también carga resultados con `record_result`.
 - `src/views/Tournament.tsx`: el torneo (`/t/:slug`) y qué se abre encima. `Nav.tsx`: direcciones, transiciones, secciones que se deslizan, pantallas y hojas.
 - `Story.tsx`: la entrada (portada, cuenta, selfie, apodo, cuestionario), el sorteo contado y Mi cuenta. `Today.tsx`: Hoy (lo que toca ahora, tu día como tablero, novedades). `Matches.tsx`: partidos y la hoja de cada uno. `Table.tsx`, `Money.tsx`: tabla y cuentas.
 - `Home.tsx`: lista de torneos. `Login.tsx`: el formulario de entrar o crear cuenta. `Icon.tsx`: dibujos; el de cada juego lo elige el organizador (`games.icon`) y, si no eligió, sale del nombre.
@@ -36,7 +36,10 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Terminado el cuestionario, el primer teléfono de un jugador que se entera sortea los partidos (`first_draw`, que comprueba que sea parejo). `drawVoted` junta en los partidos a quienes se eligieron, sin cambiar cuántos juega cada uno.
 - En parejas el sorteo define los cuatro de cada partido. Los equipos los sortea la base al momento de jugar (`draw_teams`), una sola vez y con más chances para quienes se eligieron. Hasta entonces `teams_at` es nulo y los lados no se muestran (`needsTeams`).
 - Avisos al celular: textos y horas están en `push_notices` (se cambian por SQL, sin publicar) y las horas de la pantalla en `NewYear.tsx`. pg_cron llama a `push_tick` cada minuto esa noche; `push_sends` evita repetir y reintenta. En el iPhone solo llegan si la app se agregó al inicio, que además guarda la sesión aparte de Safari. No cambiar `push_key`: dejaría a todos sin avisos.
-- Un resultado ya cargado no se pisa sin tocar Corregir. Cualquiera de los que juegan ese partido lo puede corregir.
+- Un resultado lo carga cualquiera de los que juegan y lo confirma alguien del otro lado (`matches.review`). Suma desde que se carga: si nadie contesta, vale. Lo que carga el organizador en un partido que no juega no necesita confirmación; en los que juega es uno más.
+- Si no coinciden (`disputed`), no suma hasta que lo define `referee`: alguien al azar con cuenta que no jugó ese partido. Si no lo vio, o pasan 3 minutos sin respuesta, se pasa a otro (`pass_referee`); si no queda nadie, define el organizador. Coincidir es el mismo ganador; el puntaje se compara solo si lo pusieron los dos.
+- Mientras nadie contestó lo corrige el lado que lo cargó. Ya confirmado o definido, solo el organizador.
+- Lo que se espera de alguien sale de `asksFor`: abre la hoja sola, va primero en Hoy y llega como aviso al celular de esa cuenta (`push_phones.user_id`, que se completa al abrir la app). Si el aviso falla, el resultado se guarda igual.
 
 ## Diseño
 - Look de juego de fiesta: violeta, Lilita One + Nunito, botones con relieve, un color por juego y un personaje por persona.
