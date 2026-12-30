@@ -128,6 +128,7 @@ const ROW = 116
 /** El tablero: un camino que va y viene, con tu ficha parada donde estás. */
 function Board(props: All) {
   const { s, mine, go } = props
+  const result = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner)
   const list = stops(props), at = list.findIndex(x => !x.done), here = at < 0 ? list.length - 1 : at
   if (list.length < 2) return null
   const x = (i: number) => (i % 2 ? 80 : 20), y = (i: number) => i * ROW + ROW / 2
@@ -142,7 +143,7 @@ function Board(props: All) {
         </svg>
         {list.map((stop, i) => {
           const body = <>
-            <span className="spot">{mine && i === here ? <Face index={indexOf(s, mine)} size={68} crown={!!s.tournament.closed_at && ranking(s, true)[0]?.player.id === mine} /> : <Icon name={stop.icon} size={34} />}{stop.done && stop.icon !== 'listo' && i !== here && <span className="tick"><Icon name="listo" size={16} /></span>}</span>
+            <span className="spot">{mine && i === here ? <Face index={indexOf(s, mine)} size={68} crown={result.kind === 'champion' && result.player.id === mine} /> : <Icon name={stop.icon} size={34} />}{stop.done && stop.icon !== 'listo' && i !== here && <span className="tick"><Icon name="listo" size={16} /></span>}</span>
             <span className="says"><b className="name">{stop.title}</b><span>{stop.note}</span></span>
           </>
           const to = stop.to

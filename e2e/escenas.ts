@@ -57,6 +57,7 @@ export const escenas: Escena[] = [
   { nombre: 'cuestionario: último juego', datos: abierto, tocar: ['Me da igual', 'Me da igual', 'Me da igual', 'Me da igual', 'Me da igual'] },
   { nombre: 'hoy: ya elegí', datos: { ...abierto, answered: [p[0]] } },
   ...['hoy', 'partidos', 'tabla', 'cuentas', 'perfil'].map((hash): Escena => ({ nombre: `jugador, sorteado: ${hash}`, hash: '#' + hash, datos: sorteado })),
+  { nombre: 'tabla: mismos puntos', hash: '#tabla', datos: { ...sorteado, matches: [m(0, [0], [1], [1, 0]), m(0, [4], [3], [1, 0]), m(1, [1], [6], [1, 0]), m(1, [2], [5])] } },
   { nombre: 'jugador que ya vio el sorteo', datos: con({ ...jugado, id: id(90), side_a: [p[0]] }) },
   { nombre: 'sin conexión', datos: sorteado, quien: 'dueño' },
   { nombre: 'sorteo: lo más votado', hash: '#grupos', datos: sorteado },

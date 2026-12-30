@@ -365,11 +365,31 @@ describe('tu día', () => {
     const m = { ...full(4).matches[0], side_a: ['p0'], side_b: ['p1'], score_a: 2, score_b: 0 }
     expect([resultFor(m, 'p0'), resultFor(m, 'p1'), resultFor({ ...m, score_b: 2 }, 'p1')]).toEqual(['won', 'lost', 'drawn'])
   })
-  it('los empatados comparten puesto', () => {
-    const s = full(4)
-    s.matches = s.matches.filter(m => m.game_id === 'fifa')
-    s.matches.forEach(m => { [m.score_a, m.score_b] = [1, 0] })
-    expect(ranking(s).map(r => r.pos)).toEqual([1, 1, 3, 3])
+})
+
+describe('puestos', () => {
+  const m = (game_id: string, a: string, b: string, r?: [number, number]): Match =>
+    ({ id: 'x' + uid++, game_id, side_a: [a], side_b: [b], score_a: r?.[0] ?? null, score_b: r?.[1] ?? null, played_at: null, position: 0 })
+  const order = (n: number, matches: Match[], closed = false, winner: string | null = null) =>
+    ranking({ games: GAMES, players: people(n), matches }, closed, winner).map(r => r.player.id)
+
+  it('nadie comparte puesto aunque tengan los mismos puntos', () => {
+    const s = { games: GAMES, players: people(4), matches: [m('fifa', 'p0', 'p1', [1, 0]), m('fifa', 'p2', 'p3', [1, 0])] }
+    expect(ranking(s).map(r => r.pos)).toEqual([1, 2, 3, 4])
+    expect(ranking(s).map(r => r.player.id)).toEqual(['p0', 'p2', 'p1', 'p3'])
+  })
+  it('con los mismos puntos va primero quien jugó menos', () => {
+    expect(order(4, [m('fifa', 'p0', 'p1', [1, 0]), m('ping', 'p0', 'p2', [0, 1]), m('jueguitos', 'p3', 'p1', [1, 0])])).toEqual(['p2', 'p3', 'p0', 'p1'])
+  })
+  it('con los mismos puntos y partidos, decide lo que jugaron entre ellos', () => {
+    expect(order(4, [m('fifa', 'p1', 'p0', [1, 0]), m('ping', 'p0', 'p2', [1, 0]), m('jueguitos', 'p1', 'p3', [0, 1]), m('jueguitos', 'p2', 'p3', [0, 1])])).toEqual(['p3', 'p1', 'p0', 'p2'])
+  })
+  it('un empate en la punta sigue pidiendo la prueba, y quien la gana queda primero', () => {
+    const matches = [m('fifa', 'p0', 'p1', [1, 0]), m('fifa', 'p2', 'p3', [1, 0])]
+    const s = { games: GAMES.slice(0, 1), players: people(4), matches }
+    expect(outcome(s, true, null).kind).toBe('tie')
+    expect(order(4, matches, false, 'p2')[0]).toBe('p2')
+    expect(order(4, matches, true, 'p2')[0]).toBe('p2')
   })
 })
 
