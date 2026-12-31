@@ -6,6 +6,7 @@ import { installed, needsInstall, rememberTournament, stayInBrowser } from '../l
 import { keepPush, pushState } from '../lib/push'
 import { asksFor, isGuest, isPlayed } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
+import { Bell, Notices, novelties, useUnread } from './Bell'
 import { Face, Medal, Photos } from './Face'
 import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
@@ -18,16 +19,16 @@ import { NewGame, Organize, SECTIONS } from './Organize'
 import { Pops } from './Pops'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
-import { News, Today } from './Today'
+import { Today } from './Today'
 import { Tour, tourSeen } from './Tour'
-import { Votes } from './Votes'
+import { useBallot, Votes } from './Votes'
 import { Kickoff, notOpen, Waiting } from './Waiting'
 import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
 const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over === 'espera' ? 'comienzo' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : /^gasto\/.+\/cambiar$/.test(over) ? over.slice(0, -8) : /^(gasto|pago|reparto)(\/|$)/.test(over) ? 'cuentas' : 'hoy'
 /** Pantallas que se abren encima de las secciones; las del dueño, aparte. */
-const TITLES: Record<string, string> = { novedades: 'Actividades', perfil: 'Mi cuenta', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', pago: 'Un pago' }
+const TITLES: Record<string, string> = { novedades: 'Notificaciones', perfil: 'Mi cuenta', cuentas: 'Cuentas', gasto: 'Un gasto nuevo', pago: 'Un pago' }
 const OWNER: Record<string, string> = { organizar: 'Organizar', nuevo: 'Un juego nuevo', reparto: 'El descuento', ...SECTIONS }
 
 /** El código de la invitación va después del # para que no quede en registros de servidores ni en vistas previas. */
@@ -136,6 +137,9 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
   const mine = s.me && s.players.some(p => p.active && p.id === s.me) ? s.me : ''
   const props: Props = { s, edit, save, undo, go, back, mine, email }
 
+  const { ballot } = useBallot(s, notOpen(s) && !isGuest(s))
+  const items = novelties(s, album, ballot, edit), { unread, since } = useUnread(s.tournament.slug, items, over === 'novedades')
+
   // La entrada se abre sola una vez por visita; después, desde el botón de Hoy.
   const [entry, setEntry] = useState<'auto' | 'open' | 'again' | 'closed'>('auto')
   // La pregunta de un juego que se sumó después espera a que cierre lo que tenga abierto: puede estar votando.
@@ -190,8 +194,9 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
   if (offer && ready && !isGuest(s)) return <Avisos slug={slug} done={() => { setOffer(false); if (over === 'avisos') go('hoy') }} />
   if (over === 'avisos') return <Avisos slug={slug} done={back} />
   if (waiting) return <>
-    <div inert={base === 'perfil' || base === 'votar'}><Waiting {...props} join={join} offline={offline} /></div>
+    <div inert={base === 'perfil' || base === 'votar' || base === 'novedades'}><Waiting {...props} join={join} offline={offline} bell={<Bell unread={unread} go={go} className="end" />} /></div>
     {base === 'perfil' && <Screen title="Mi cuenta" back={back}><Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} /></Screen>}
+    {base === 'novedades' && <Screen title={TITLES.novedades} back={back}><Notices {...props} items={items} since={since} /></Screen>}
     {base === 'votar' && <Screen title="Los juegos" back={back}><Votes {...props} /></Screen>}
   </>
   if (kickoff) return <Kickoff s={s} done={() => slide('next', () => setKickoff(false))} />
@@ -205,6 +210,7 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
         <header>
           <div className="grow"><h1>{s.tournament.name}</h1>{offline ? <p>Sin conexión: puede estar desactualizado</p> : on.length > 0 && <p>Van {played} de {on.length} partidos</p>}</div>
           {edit && <button className="round" aria-label="Organizar" onClick={() => go('organizar')}><Icon name="ajustes" /></button>}
+          {!isGuest(s) && <Bell unread={unread} go={go} />}
           {mine ? <button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, mine)} size={44} /></button>
             : <button className="link" onClick={() => go('perfil')}>Mi cuenta</button>}
         </header>
@@ -219,7 +225,7 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
       {picking && <PickPhotos key={base} s={s} album={album} only={base.slice(7)} back={back} />}
       {title && <Screen key={base} title={title} back={back}>
         {base === 'perfil' ? <Profile {...props} answerAgain={() => slide('next', () => setEntry('again'))} join={join} tour={() => { go('hoy'); setTouring(true) }} />
-          : base === 'novedades' ? <News {...props} />
+          : base === 'novedades' ? <Notices {...props} items={items} since={since} />
           : base === 'nuevo' ? <NewGame s={s} save={save} onDone={back} />
           : base === 'cuentas' ? <Money {...props} />
           : base === 'gasto' ? <ExpenseForm {...props} />

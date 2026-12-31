@@ -8,7 +8,7 @@ import { notOpen } from './Waiting'
 import { activeOf, Confirm, indexOf, nameOf, names, tint, useOnce, type Props } from './shared'
 
 /** Los votos y las propuestas. Se vuelven a leer cada vez que cambia algo del torneo; mientras se guarda un voto, no, para que no parpadee. */
-export function useBallot(s: Snapshot) {
+export function useBallot(s: Snapshot, on = true) {
   const [ballot, setBallot] = useState<Ballot | null>(null)
   const saving = useRef(0), turn = useRef(0), slug = s.tournament.slug
   const load = useCallback(async () => {
@@ -17,7 +17,7 @@ export function useBallot(s: Snapshot) {
     // Si falla queda lo que había: se vuelve a pedir con la próxima actualización.
     if (data && now === turn.current && !saving.current) setBallot(data as Ballot)
   }, [slug])
-  useEffect(() => { load(); return () => { turn.current++ } }, [s, load])
+  useEffect(() => { if (on) load(); return () => { turn.current++ } }, [s, load, on])
   /** Muestra el cambio enseguida y después lo guarda. */
   const change = async (next: Ballot, action: () => Promise<unknown>) => {
     saving.current++; setBallot(next)

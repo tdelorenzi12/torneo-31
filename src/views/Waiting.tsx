@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/db'
 import { pushState } from '../lib/push'
 import { newGames } from '../lib/rules'
@@ -14,8 +14,8 @@ export const notOpen = (s: Snapshot) => s.tournament.opened_at === null
 
 
 /** La sala de espera: Boni en la puerta, las frases de quien organiza y quiénes ya entraron. Cuando quien organiza da la orden, se abre sola. */
-export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back'> & { join: () => void; /** Quien organiza mira cómo la ven los demás. */ preview?: boolean; offline?: boolean }) {
-  const { s, go, join, back, preview, offline } = props
+export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back'> & { join: () => void; /** Quien organiza mira cómo la ven los demás. */ preview?: boolean; offline?: boolean; /** La campanita. */ bell?: ReactNode }) {
+  const { s, go, join, back, preview, offline, bell } = props
   const all = activeOf(s), here = all.filter(p => p.linked).length, day = when(s.tournament.event_date), step = preview ? '' : missingStep(props)
   // Los juegos se votan mientras se espera. Quien organiza, desde esta misma pantalla.
   const { ballot } = useBallot(s), voted = !!ballot && hasVoted(ballot, props.mine), added = newGames(s, props.mine)
@@ -30,7 +30,7 @@ export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back
     <div className="story cover lobby">
       <div className="story-bar">
         {preview ? <button className="round" aria-label="Volver" onClick={back}><Icon name="back" /></button>
-          : <button className="round me end" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, s.me ?? '')} size={44} /></button>}
+          : <>{bell}<button className="round me" aria-label="Mi cuenta" onClick={() => go('perfil')}><Face index={indexOf(s, s.me ?? '')} size={44} /></button></>}
       </div>
       <div className="story-body">
         {day && <p className="day">{day}</p>}

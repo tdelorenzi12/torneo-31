@@ -280,5 +280,8 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 /* Teléfonos chicos o acostados */
 @media (max-height: 620px) { .story-body h1 { font-size: 32px; } .hello .face { height: auto; max-width: 130px; } } /* Acostado o con el teclado abierto no entra todo: la historia entera se desplaza, botones incluidos. */
 @media (max-height: 480px) { .story, .cover { overflow: hidden auto; } .story > * { flex: none !important; } .story-body { overflow: visible; mask-image: none; } .cover::after, .boni { display: none; } .hero { flex-basis: 0; } }
-@media (max-width: 350px) { .sum .pts { font-size: 38px; } .now h2, .play h2 { font-size: 30px; } .story-body h1 { font-size: 34px; } .ticket { padding: 10px 8px 14px; } .rank b { font-size: 16px; } }
+@media (max-width: 350px) { .shell > header { gap: 8px; } .shell > header h1 { font-size: 17px; } .sum .pts { font-size: 38px; } .now h2, .play h2 { font-size: 30px; } .story-body h1 { font-size: 34px; } .ticket { padding: 10px 8px 14px; } .rank b { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+.bell { position: relative; } .bell b { position: absolute; top: -5px; right: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #c2186b; color: #fff; font-size: 13px; line-height: 22px; box-shadow: 0 0 0 2px #fff; }
+.notices .line { width: 100%; text-align: left; font-weight: 600; } .notices button.line { background: none; color: inherit; box-shadow: none; border-radius: 0; } .notices .line.fresh { font-weight: 800; } .notices .icon { flex: none; } .lobby .bell { margin-right: 12px; }
+.notices .dot { width: 10px; height: 10px; border-radius: 50%; background: #c2186b; flex: none; }

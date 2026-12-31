@@ -65,7 +65,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
   await page.goto(link + '#novedades')
   // Hoy también muestra la última actividad, y durante la transición están las dos.
   await expect(page.getByText('Arrancamos a las 15').last()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Actividades' }).last()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Notificaciones' }).last()).toBeVisible()
 })
 
 test('Actividades va primero y un resultado confirmado se anuncia una sola vez', async ({ page }) => {
@@ -135,6 +135,36 @@ test('se anuncian los juegos propuestos, las fotos y los equipos, sin repetir ni
   await leer()
   await page.waitForTimeout(800)
   await expect(cartel).toHaveCount(0)
+})
+
+test('la campanita cuenta lo que falta leer, lleva a cada cosa y no se repite', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const [yo, beto, , dani] = torneo.players.map(p => p.id)
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, me: yo, players, news: [] as object[], expenses: [], matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null } }
+  const idea = { id: 'a', name: 'Pool', by: [beto], who: beto, at: '2026-12-30T22:00:00Z', declined: false, game: null, off: null }
+  await fakeBase(page, dato)
+  await page.route(/rpc\/get_votes/, r => r.fulfill({ json: { games: {}, ideas: [idea, { ...idea, id: 'b', name: 'Truco', by: [dani], who: dani, at: '2026-12-30T23:00:00Z' }, { ...idea, id: 'c', name: 'Tejo', by: [yo], who: yo }] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  const campana = (n: number) => page.getByRole('button', { name: n ? `Notificaciones, ${n} sin leer` : 'Notificaciones', exact: true })
+  await page.goto(link)
+  await campana(2).click()
+  await expect(page.locator('.notices .line')).toHaveCount(3)
+  await expect(page.locator('.notices .fresh')).toHaveText([/Dani propuso Truco/, /Beto propuso Pool/])
+  await page.getByRole('button', { name: /Dani propuso Truco/ }).click()
+  await expect(page.getByRole('heading', { name: 'Los juegos' })).toBeVisible()
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await expect(campana(0)).toBeVisible()
+  await campana(0).click()
+  await expect(page.locator('.notices .fresh')).toHaveCount(0)
+
+  // Con el torneo empezado: un resultado, las dos fotos de la prueba y el arranque. Las propuestas ya no están.
+  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
+  await page.goto(link + '?empezo')
+  await campana(3).click() // la otra foto es propia
+  await expect(page.locator('.notices .line')).toHaveText([/Beto subió una foto/, /FIFA: Ana le ganó a Beto 3 a 1/, /Arrancó el torneo/])
+  await page.locator('.notices .line', { hasText: 'FIFA: Ana' }).click()
+  await expect(page.getByRole('dialog', { name: 'Partido' })).toBeVisible()
 })
 
 test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => {

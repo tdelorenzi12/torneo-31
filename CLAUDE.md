@@ -13,6 +13,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `Tour.tsx`: el recorrido que muestra la app la primera vez que cada uno entra con el torneo empezado.
 - `Votes.tsx`: votar y proponer juegos en la sala de espera (`#votar`). Es la misma pantalla para todos; a quien organiza le suma quién votó qué y qué hacer con las propuestas.
 - `Install.tsx` y `src/lib/install.ts`: instalar la app desde el link, y volver al torneo al abrir el ícono.
+- `Bell.tsx`: la campanita y la lista de notificaciones (`#novedades`).
 - `Pops.tsx`: los carteles que salen solos con la app abierta (juegos propuestos, fotos, equipos sorteados, resultados).
 - `Gallery.tsx` y `src/lib/album.ts`: las fotos (la sección Galería, la hoja de la cámara, las de un juego, las de un partido y verlas en grande); subirlas, bajarlas y guardarlas en el celular.
 - `NewYear.tsx`: Año Nuevo (invitación en Hoy, activar avisos, cuenta regresiva y saludo). `src/lib/push.ts`: el permiso y la suscripción del celular. `public/sw.js`: muestra el aviso con la app cerrada y una pantalla propia sin conexión; no guarda páginas.
@@ -61,6 +62,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Cuando un resultado queda firme (confirmado, definido, o cargado por el organizador sin jugar) se les anuncia a todos: aviso al celular desde la base (disparador `announce_result`) y cartel de seis segundos para quien tiene la app abierta (`announced`, `Pops`). Las dos reglas tienen que coincidir. Lo que nadie confirmó suma y figura en Actividades con "falta confirmar", pero no se anuncia.
 - Además se avisa a todos, menos a quien lo hizo: un juego propuesto (`announce_ideas`) o sumado (`announce_game`), también en la sala de espera; las fotos (`announce_photos`) y los equipos sorteados (`announce_teams`), con el torneo empezado. Van en una línea y qué ir a ver, sin más: lo pidió el dueño.
 - Lo que viene seguido sale junto: las propuestas, 3 minutos después del aviso anterior; las fotos, cuando termina de subirlas y con 15 minutos entre avisos. Lo pendiente (`told_at` vacío) lo manda `push_tick`. El cartel de fotos, como mucho uno por minuto.
+- La campanita va arriba, al lado de la cara, también en la sala de espera: lo pidió el dueño. La lista sale de lo que cada uno ya puede ver (`novelties`), no de los avisos mandados, así que está aunque no se activen; un aviso nuevo se suma también ahí. Lo leído queda en el teléfono (`leidas:`) y lo propio no cuenta. Actividades en Inicio muestra solo resultados y avisos del organizador, y su "Ver todo" abre la misma lista.
 - `push_people` avisa solo a quien organiza hasta que empieza; `push_now` avisa siempre.
 - Mientras nadie contestó lo corrige el lado que lo cargó. Ya confirmado o definido, solo el organizador.
 - Lo que se espera de alguien sale de `asksFor`: abre la hoja sola, va en Hoy como próximo paso y llega como aviso al celular de esa cuenta (`push_phones.user_id`, que se completa al abrir la app). Si el aviso falla, el resultado se guarda igual.
@@ -82,7 +84,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - Una pantalla nueva se agrega a `e2e/escenas.ts`: `medidas.e2e.ts` la mide en 13 tamaños de celular.
 - En la historia, el botón va abajo salvo donde se escribe: ahí va pegado al campo, para que no lo tape el teclado.
 - Cada pantalla pide una sola cosa. Para cargar un partido alcanza con tocar a quien ganó (se guarda 1-0 y no se muestra puntaje).
-- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto, si ya vio el sorteo, si ya vio el recorrido y a qué torneo volver. Ese último lleva la invitación solo hasta que se usa. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
+- En el teléfono (`localStorage`) quedan solo recuerdos sin permisos: si no quiso foto, si ya vio el sorteo, si ya vio el recorrido, hasta dónde leyó las notificaciones y a qué torneo volver. Ese último lleva la invitación solo hasta que se usa. Los permisos salen de `mine`, el jugador vinculado a la cuenta.
 - Compartir o guardar en el celular es siempre el ícono solo, sin texto (`Share`). Los botones que guardan datos sí dicen Guardar.
 - Los avisos flotantes van arriba y nunca llevan botones, porque taparían a otros. Deshacer un resultado va en la hoja de ese partido.
 
