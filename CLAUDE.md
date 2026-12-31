@@ -19,7 +19,7 @@ Textos de la interfaz en español rioplatense. El organizador maneja todo. Cada 
 - `supabase/migrations/`: esquema. Proyecto `qykepftvznrzrbtskgqt` (São Paulo). Solo quien está en la tabla `admins` crea torneos; se agrega gente por SQL. Las migraciones van antes que el sitio, y el nombre del archivo lleva la versión con la que quedó en la base.
 
 ## Reglas
-- Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, juegue los partidos que juegue.
+- Ganar 1, empatar 0,5, perder 0 (el 1 lo eligió el dueño). En parejas suman los dos. Un juego con dos partidos por persona da hasta 2: pesa el doble que uno con uno. A quien le toca un partido de más, cada uno le vale menos (`winPoints`), así todos pueden llegar a lo mismo. "Cómo se puntúa" arma el texto con los juegos que hay.
 - Partidos por persona (`rounds`, de 1 a 4 en pantalla, arranca en 1): son por juego y los mismos para todos. Si no da justo, juegan de más los menos posibles y se reparte entre los juegos (`drawGames`). Con 7 y uno: 4 partidos en los uno contra uno y 2 en parejas, y uno juega dos.
 - Se cambian cuando sea, también con el juego empezado, en Organizar, Juegos: `changeRounds` mueve lo menos posible y `set_rounds` guarda todo junto. No toca lo jugado ni lo que ya tiene equipos. Al subir solo suma; al bajar saca lo que sobra. Cambiar `games.rounds` por otro lado deja partidos de menos (`needsRedraw` lo avisa).
 - Todos juegan cada juego al menos una vez, con cualquier formato y aunque cambien la gente o los juegos (`todos.test.ts`). Si a alguien le falta partido, Hoy le pide al organizador volver a sortear (`needsRedraw`), y antes de cerrar se ve a quién le falta jugar (`unplayed`). Un juego en parejas necesita cuatro personas.

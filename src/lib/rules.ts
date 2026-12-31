@@ -1,7 +1,12 @@
 // Reglas del torneo. Sin red ni React: todo se prueba en rules.test.ts.
 import type { Choices, Expense, Game, Match, Player, Snapshot } from './types'
 
-export const GAME_POINTS = 6 // lo máximo que da cada juego a cada persona
+export const WIN = 1, DRAW = 0.5
+/**
+ * Lo que suma ganar un partido de un juego de `rounds` por persona a quien le tocan `assigned`: 1.
+ * A quien le toca alguno de más, cada uno le vale menos, así todos pueden llegar a lo mismo.
+ */
+export const winPoints = (rounds: number, assigned = rounds) => WIN * Math.min(1, rounds / assigned)
 export const isPlayed = (m: Match) => m.score_a !== null && m.score_b !== null
 /** Los dos lados cargaron cosas distintas. Se jugó, pero no suma hasta que alguien lo defina. */
 export const inDispute = (m: Match) => isPlayed(m) && m.review === 'disputed'
@@ -41,7 +46,7 @@ function counted({ games, matches }: Core): Match[] {
  * `winner` es quien ganó la prueba del desempate. El campeón no sale de acá: lo define `outcome`.
  */
 export function standings(s: Core, closed = false, winner: string | null = null): Row[] {
-  const matches = counted(s)
+  const matches = counted(s), rounds = new Map(s.games.map(g => [g.id, g.rounds]))
   const rows = s.players.filter(p => p.active).map((player): Row => {
     const byGame = new Map<string, { raw: number; played: number; assigned: number }>()
     let won = 0, drawn = 0, lost = 0
@@ -54,13 +59,13 @@ export function standings(s: Core, closed = false, winner: string | null = null)
       if (!settled(m)) continue
       g.played++
       const diff = (m.score_a! - m.score_b!) * (onA ? 1 : -1)
-      if (diff > 0) { won++; g.raw += 3 } else if (diff === 0) { drawn++; g.raw += 1 } else lost++
+      if (diff > 0) { won++; g.raw += WIN } else if (diff === 0) { drawn++; g.raw += DRAW } else lost++
     }
     let points = 0, possible = 0, played = 0, assigned = 0
-    for (const g of byGame.values()) {
-      // Cada juego reparte hasta 6 puntos por persona, tenga los partidos que tenga.
-      points += (GAME_POINTS * g.raw) / (3 * g.assigned)
-      possible += (GAME_POINTS * g.played) / g.assigned
+    for (const [id, g] of byGame) {
+      const win = winPoints(rounds.get(id)!, g.assigned)
+      points += (win * g.raw) / WIN
+      possible += win * g.played
       played += g.played
       assigned += g.assigned
     }
@@ -82,7 +87,7 @@ export function standings(s: Core, closed = false, winner: string | null = null)
     return [id, matches.filter(settled).reduce((sum, m) => {
       const side = sideOf(m, id)
       if (!side || !(side === 'a' ? m.side_b : m.side_a).some(x => tied.has(x))) return sum
-      return sum + { won: 3, drawn: 1, lost: 0 }[resultFor(m, id)]
+      return sum + { won: WIN, drawn: DRAW, lost: 0 }[resultFor(m, id)]
     }, 0)]
   }))
   return rows.sort((a, b) =>

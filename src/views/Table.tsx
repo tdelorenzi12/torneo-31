@@ -1,9 +1,27 @@
 import { useState } from 'react'
 import { run, supabase } from '../lib/db'
-import { outcome, ranking, settled } from '../lib/rules'
+import { DRAW, outcome, ranking, settled, WIN, winPoints } from '../lib/rules'
 import { Face, type Mood } from './Face'
 import { Confetti } from './Story'
-import { Confirm, indexOf, num, publicLink, Share, type Props } from './shared'
+import { Confirm, indexOf, names, num, points, publicLink, Share, type Props } from './shared'
+
+/** Cuánto vale cada partido, con los juegos y los partidos por persona que hay ahora. */
+function Points({ s }: Pick<Props, 's'>) {
+  const games = s.games.filter(g => g.enabled), rounds = [...new Set(games.map(g => g.rounds))].sort((a, b) => a - b)
+  const list = (xs: typeof games) => names(xs.map(g => g.name)), ties = games.filter(g => g.allow_draw)
+  // Si no dio justo, a alguien le tocó un partido más que al resto y los suyos valen menos.
+  const less = [...new Set(games.flatMap(g => s.players.filter(p => p.active)
+    .map(p => winPoints(g.rounds, Math.max(g.rounds, s.matches.filter(m => m.game_id === g.id && [...m.side_a, ...m.side_b].includes(p.id)).length)))))].filter(n => n < WIN)
+  return (
+    <>
+      <p><b>Ganar un partido suma {WIN} punto.</b> Perderlo, 0.{ties.length > 0 && ` En ${list(ties)} se puede empatar: suma ${points(DRAW)} a cada uno.`}</p>
+      {games.some(g => g.team_size === 2) && <p>En parejas, los dos que ganan suman {WIN} cada uno.</p>}
+      {rounds.length === 1 && <p>{rounds[0] === 1 ? 'Se juega un partido' : `Se juegan ${rounds[0]} partidos`} de cada juego.</p>}
+      {rounds.length > 1 && rounds.map(n => <p key={n}><b>{list(games.filter(g => g.rounds === n))}:</b> {n === 1 ? 'un partido' : `${n} partidos`}, hasta {WIN * n} {WIN * n === 1 ? 'punto' : 'puntos'}.</p>)}
+      {less.length > 0 && <p>Si en un juego te toca un partido más que al resto, cada uno de los tuyos vale {less.length === 1 ? points(less[0]) : 'menos'}: ganando todos llegás a lo mismo que los demás.</p>}
+    </>
+  )
+}
 
 export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
@@ -13,13 +31,13 @@ export function Table({ s, edit, save, go, mine }: Props) {
   const [challenge, setChallenge] = useState(t.tiebreak_challenge ?? '')
   const started = rows.some(r => r.played)
   const share = async () => {
-    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}º ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : num(r.points) + ' pts'}`), publicLink()].join('\n')
+    const text = [`🏆 ${t.name}`, ...rows.map((r, i) => `${i + 1}º ${r.player.name}: ${closed ? num(r.rate * 100) + '%' : points(r.points) + (r.points === 1 ? ' pt' : ' pts')}`), publicLink()].join('\n')
     if (navigator.share) navigator.share({ text }).catch(() => {})
     else await save(() => navigator.clipboard.writeText(text), 'Copiado')
   }
   const setTie = (fields: object, done?: string) => save(() => run(supabase.from('tournaments').update(fields).eq('id', t.id)), done)
 
-  const ranked = rows.map(r => ({ ...r, score: closed ? num(r.rate * 100) + '%' : num(r.points), value: closed ? r.rate : r.points }))
+  const ranked = rows.map(r => ({ ...r, score: closed ? num(r.rate * 100) + '%' : points(r.points), value: closed ? r.rate : r.points }))
   const podium = started && ranked.length >= 3 ? ranked.slice(0, 3) : []
   const rest = ranked.slice(podium.length)
   const best = Math.max(...ranked.map(r => r.value), 0)
@@ -54,7 +72,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
             <li key={r.player.id} className={`step step-${r.pos} place-${r.pos}`}>
               <Face index={indexOf(s, r.player.id)} size={i ? 72 : 92} crown={r.pos === 1 && result.kind === 'open'} />
               <b>{r.player.name}</b>
-              <span className="block"><span className="pos">{r.pos}º</span><span>{r.score}{!closed && ' pts'}</span><small>jugó {r.played} de {r.assigned}</small></span>
+              <span className="block"><span className="pos">{r.pos}º</span><span>{r.score}{!closed && (r.points === 1 ? ' pt' : ' pts')}</span><small>jugó {r.played} de {r.assigned}</small></span>
             </li>
           ))}
         </ol>
@@ -67,7 +85,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
             {started && <span className="pos">{r.pos}º</span>}
             <Face index={indexOf(s, r.player.id)} mood={mood(r)} />
             <span className="grow">
-              <span className="row"><b className="grow">{r.player.name}</b><b>{r.score}{!closed && ' pts'}</b></span>
+              <span className="row"><b className="grow">{r.player.name}</b><b>{r.score}{!closed && (r.points === 1 ? ' pt' : ' pts')}</b></span>
               <span className="bar"><span style={{ width: `${best ? (r.value / best) * 100 : 0}%` }} /></span>
               {started && !closed && <small>Jugó {r.played} de {r.assigned}</small>}
               {closed && !r.eligible && <small>No llegó a la mitad de sus partidos</small>}
@@ -77,7 +95,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       </ol>
       <details>
         <summary>Cómo se puntúa</summary>
-        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, se jueguen los partidos que se jueguen: con dos por persona, ganar uno vale 3. Si no da justo y te toca uno de más, cada uno de los tuyos vale un poco menos.</p>
+        <Points s={s} />
         <p>El resultado lo carga cualquiera de los que jugaron y lo confirma el otro lado. Si no coinciden, no suma hasta que lo defina alguien al azar que no jugó ese partido.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Con los mismos puntos, va más arriba quien jugó menos partidos. Si jugaron lo mismo, a quien le fue mejor en los partidos entre ellos. Si sigue igual, por orden alfabético.</p>

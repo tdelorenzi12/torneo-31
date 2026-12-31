@@ -35,8 +35,8 @@ describe('partidos por persona', () => {
     const g2 = { ...g, rounds: 2 }, ms = [...played, ...real(up.add)]
     expect(counts(g2, ps, ms)).toEqual(Array(8).fill(2))
     expect(new Set(ms.map(m => inside(m).sort().join())).size).toBe(8) // nadie repite rival
-    // Quien ganó el primero tenía 6: ahora vale la mitad del juego.
-    expect(standings({ games: [g2], players: ps, matches: ms })[0].points).toBe(3)
+    // Quien ganó el primero conserva su punto.
+    expect(standings({ games: [g2], players: ps, matches: ms })[0].points).toBe(1)
     const down = changeRounds({ games: [g2], players: ps, matches: ms }, g2, 1, {}, rnd)
     expect(down.add).toEqual([])
     expect(down.remove.map(m => m.id).sort()).toEqual(ms.slice(4).map(m => m.id).sort())
