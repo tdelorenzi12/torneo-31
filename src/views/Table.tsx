@@ -1,9 +1,28 @@
 import { useState } from 'react'
 import { run, supabase } from '../lib/db'
-import { outcome, ranking, settled } from '../lib/rules'
+import { outcome, ranking, settled, winPoints } from '../lib/rules'
 import { Face, type Mood } from './Face'
 import { Confetti } from './Story'
-import { Confirm, indexOf, num, publicLink, Share, type Props } from './shared'
+import { Confirm, indexOf, names, num, publicLink, Share, type Props } from './shared'
+
+/** Cuánto vale cada partido, con los juegos y los partidos por persona que hay ahora. */
+function Points({ s }: Pick<Props, 's'>) {
+  const games = s.games.filter(g => g.enabled), rounds = [...new Set(games.map(g => g.rounds))].sort((a, b) => a - b)
+  const list = (xs: typeof games) => names(xs.map(g => g.name)), ties = games.filter(g => g.allow_draw)
+  // Si no dio justo, a alguien le tocó un partido más que al resto.
+  const extra = games.some(g => s.players.some(p => p.active && s.matches.filter(m => m.game_id === g.id && [...m.side_a, ...m.side_b].includes(p.id)).length > g.rounds))
+  return (
+    <>
+      <p><b>Cada juego vale 6 puntos.</b> {rounds.length > 1 ? 'Se reparten entre los partidos que te tocan:'
+        : rounds[0] === 1 ? 'Se juega un partido de cada uno: si ganás sumás 6 y si perdés, 0.'
+        : rounds[0] ? `Se juegan ${rounds[0]} partidos de cada uno: cada partido que ganás suma ${num(winPoints(rounds[0]))} y el que perdés, 0.` : ''}</p>
+      {rounds.length > 1 && rounds.map(n => <p key={n}><b>{list(games.filter(g => g.rounds === n))}:</b> {n === 1 ? 'un partido, ganarlo suma 6.' : `${n} partidos, cada uno que ganás suma ${num(winPoints(n))}.`}</p>)}
+      {[...new Set(ties.map(g => g.rounds))].map(n => <p key={n}>En {list(ties.filter(g => g.rounds === n))} se puede empatar: suma {num(winPoints(n) / 3)} a cada uno.</p>)}
+      {games.some(g => g.team_size === 2) && <p>En parejas, los dos que ganan suman los puntos completos.</p>}
+      {extra && <p>Si en un juego te toca un partido más que al resto, cada uno de los tuyos vale un poco menos: ganando todos llegás a los mismos 6.</p>}
+    </>
+  )
+}
 
 export function Table({ s, edit, save, go, mine }: Props) {
   const t = s.tournament, result = outcome(s, !!t.closed_at, t.tiebreak_winner)
@@ -77,7 +96,7 @@ export function Table({ s, edit, save, go, mine }: Props) {
       </ol>
       <details>
         <summary>Cómo se puntúa</summary>
-        <p>Ganar 3, empatar 1, perder 0. En parejas suman los dos. Cada juego da hasta 6 puntos por persona, se jueguen los partidos que se jueguen: con dos por persona, ganar uno vale 3. Si no da justo y te toca uno de más, cada uno de los tuyos vale un poco menos.</p>
+        <Points s={s} />
         <p>El resultado lo carga cualquiera de los que jugaron y lo confirma el otro lado. Si no coinciden, no suma hasta que lo defina alguien al azar que no jugó ese partido.</p>
         <p>El campeón se define cuando el organizador cierra el torneo. Si quedan partidos sin jugar, gana el mejor rendimiento (puntos logrados sobre posibles) entre quienes jugaron al menos la mitad de sus partidos.</p>
         <p>Con los mismos puntos, va más arriba quien jugó menos partidos. Si jugaron lo mismo, a quien le fue mejor en los partidos entre ellos. Si sigue igual, por orden alfabético.</p>

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { groupCode, invites, replacePending, rpc, run, supabase } from '../lib/db'
-import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed } from '../lib/rules'
+import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed, winPoints } from '../lib/rules'
 import type { Game, Idea, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
 import { Votes } from './Votes'
 import { notOpen } from './Waiting'
-import { Confirm, indexOf, isDrawn, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, names, Notice, num, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Comenzar el torneo', cierre: 'Cerrar el torneo' }
 
@@ -131,7 +131,7 @@ function Rounds({ s, g, save }: { s: Snapshot; g: Game; save: Save }) {
       {drawn && plan && <div className="stack warn">
         <p><b>{matches(want)} para cada uno.</b> {plan.remove.length && plan.add.length ? 'Se sortea de nuevo lo que no empezó.'
           : plan.add.length ? `Se ${plan.add.length === 1 ? 'suma' : 'suman'} ${matches(plan.add.length)}.`
-          : plan.remove.length ? `Se ${plan.remove.length === 1 ? 'saca' : 'sacan'} ${matches(plan.remove.length)} sin jugar.` : 'No cambia ningún partido.'} Lo jugado queda y el juego sigue dando hasta 6 puntos.</p>
+          : plan.remove.length ? `Se ${plan.remove.length === 1 ? 'saca' : 'sacan'} ${matches(plan.remove.length)} sin jugar.` : 'No cambia ningún partido.'} Lo jugado queda. El juego sigue valiendo 6 puntos: ahora cada partido ganado suma {num(winPoints(want))}.</p>
         {odd.length > 0 && <p>No da justo: {names(odd.map(x => `${x.p.name} juega ${x.n}`))}. Cada partido {odd.length === 1 ? 'suyo' : 'de ellos'} vale un poco menos, así nadie saca ventaja.</p>}
         {ahead.length > 0 && <p>{names(ahead.map(x => x.p.name))} ya {ahead.length === 1 ? 'jugó' : 'jugaron'} más que eso: cuentan todos y entre todos dan los mismos puntos.</p>}
         {plan.remove.length > 0 && g.team_size === 1 && <p>Si están jugando uno ahora, carguen antes el resultado.</p>}

@@ -14,7 +14,7 @@ const STOPS: Stop[] = [
   { tab: 'hoy', lit: '.now', title: 'Este es el Inicio', text: <>Acá aparece <b>lo próximo que te toca</b>. Si no sabés qué hacer, volvé acá.</> },
   { tab: 'partidos', lit: '.ticket, .card', room: 56, title: 'Los partidos', text: <>Arriba, los que se juegan <b>ya</b>. Los tuyos llevan <b>borde amarillo</b>. Tocá uno para abrirlo.</> },
   { tab: 'partidos', title: 'Probá vos', text: <>Terminó el partido: <b>tocá a quien ganó</b> y guardá. Es de práctica, no suma nada.</> },
-  { tab: 'tabla', lit: '.podium, .rank', title: 'La tabla', text: <><b>Ganar suma 3, empatar 1 y perder 0.</b> En parejas suman los dos. Quien termina primero se lleva la corona.</> },
+  { tab: 'tabla', lit: '.podium, .rank', title: 'La tabla', text: <><b>Cada juego vale 6 puntos.</b> Cuanto más ganás, más sumás. En parejas suman los dos. Quien termina primero se lleva la corona.</> },
   { tab: 'galeria', lit: '.cam', title: 'Las fotos', text: <>Con este botón <b>sacás o subís fotos</b> cuando quieras. Quedan en la Galería, para todos.</> },
   { tab: 'hoy', lit: '.bills', title: 'Las cuentas', text: <>¿Compraste algo para todos? <b>Cargalo acá</b> y la app calcula quién le debe a quién.</> },
 ]

@@ -150,6 +150,14 @@ describe('campeón', () => {
 })
 
 describe('puntos', () => {
+  it('con un partido por persona ganarlo suma 6 y empatarlo 2; con dos, 3 y 1', () => {
+    const ps = people(2), g = GAMES[0], m = (score_a: number, score_b: number): Match => ({ id: 'x' + uid++, game_id: g.id, side_a: ['p0'], side_b: ['p1'], score_a, score_b, played_at: null, position: 0 })
+    const points = (...matches: Match[]) => standings({ games: [g], players: ps, matches }).find(r => r.player.id === 'p0')!.points
+    expect(points(m(1, 0))).toBeCloseTo(6)
+    expect(points(m(1, 1))).toBeCloseTo(2)
+    expect(points(m(1, 0), m(0, 1))).toBeCloseTo(3)
+    expect(points(m(1, 1), m(0, 1))).toBeCloseTo(1)
+  })
   it('ganar todo da 6 puntos por juego, también si en alguno juega dos partidos', () => {
     for (const n of [8, 9]) {
       const s = full(n)

@@ -2,6 +2,8 @@
 import type { Choices, Expense, Game, Match, Player, Snapshot } from './types'
 
 export const GAME_POINTS = 6 // lo máximo que da cada juego a cada persona
+/** Lo que suma cada uno por ganar un partido de un juego donde le tocan `n`. Empatar suma un tercio. */
+export const winPoints = (n: number) => GAME_POINTS / n
 export const isPlayed = (m: Match) => m.score_a !== null && m.score_b !== null
 /** Los dos lados cargaron cosas distintas. Se jugó, pero no suma hasta que alguien lo defina. */
 export const inDispute = (m: Match) => isPlayed(m) && m.review === 'disputed'
@@ -59,7 +61,7 @@ export function standings(s: Core, closed = false, winner: string | null = null)
     let points = 0, possible = 0, played = 0, assigned = 0
     for (const g of byGame.values()) {
       // Cada juego reparte hasta 6 puntos por persona, tenga los partidos que tenga.
-      points += (GAME_POINTS * g.raw) / (3 * g.assigned)
+      points += (winPoints(g.assigned) * g.raw) / 3
       possible += (GAME_POINTS * g.played) / g.assigned
       played += g.played
       assigned += g.assigned
