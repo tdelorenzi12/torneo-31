@@ -12,7 +12,7 @@ end $$;
 
 -- 0 organiza y juega; 1 a 4 juegan. 5 no juega.
 insert into auth.users (id, email) select pg_temp.u(n), n || '@prueba' from generate_series(0, 5) n;
-insert into public.tournaments (id, owner_id, slug, name, opened_at) values (pg_temp.u(9), pg_temp.u(0), 'prueba-abcdefghjkmn', 'Prueba', now());
+insert into public.tournaments (id, owner_id, slug, name, opened_at, started_at) values (pg_temp.u(9), pg_temp.u(0), 'prueba-abcdefghjkmn', 'Prueba', now(), now());
 insert into public.players (id, tournament_id, name, user_id) select pg_temp.u(n), pg_temp.u(9), 'J' || n, pg_temp.u(n) from generate_series(0, 4) n;
 insert into public.games (id, tournament_id, name, allow_draw) values (pg_temp.u(8), pg_temp.u(9), 'Ping pong', false);
 insert into public.matches (id, tournament_id, game_id, side_a, side_b) values

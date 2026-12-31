@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { rpc, supabase } from '../lib/db'
-import { hasVotes, isGuest, newGames, surveyState } from '../lib/rules'
+import { hasVotes, isGuest, newGames, surveyState, notStarted } from '../lib/rules'
 import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
 import { Face, Medal } from './Face'
@@ -254,7 +254,7 @@ function Survey({ s, save, mine, all, onDone, close }: Props & { all?: boolean; 
         const n = picked.indexOf(p.id)
         return <button key={p.id} type="button" aria-pressed={n >= 0} onClick={() => toggle(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}<small>{n < 0 ? '\u00a0' : n ? '2ª opción' : '1ª opción'}</small></button>
       })}</div>
-      <p className="small">{s.tournament.opened_at === null ? 'Cuando arranque el torneo' : 'Cuando respondan todos'}, se va a ver qué eligió cada uno.</p>
+      <p className="small">{notStarted(s) ? 'Cuando arranque el torneo' : 'Cuando respondan todos'}, se va a ver qué eligió cada uno.</p>
     </Page>
   )
 }
@@ -267,7 +267,7 @@ export function DrawStory({ s, mine, back, go }: Props) {
   const [step, setStep] = useState(0)
   const slug = s.tournament.slug, doneAt = s.tournament.survey_done_at
   useEffect(() => { if (doneAt && games.length) remember('sorteo:' + slug, doneAt) }, [slug, doneAt, games.length])
-  if (!doneAt || !games.length) return <Page color="tint-0" back={back} title="Todavía no se sorteó"><p>Los partidos salen cuando todos respondan con quién quieren jugar.</p></Page>
+  if (!doneAt || !games.length) return <Page color="tint-0" back={back} title="Todavía no se sorteó"><p>{notStarted(s) ? 'Los partidos salen cuando arranque el torneo.' : 'Los partidos salen cuando todos respondan con quién quieren jugar.'}</p></Page>
   const chose = (g: Game, x: string, y: string) => (s.answers[x]?.[g.id] ?? []).includes(y)
   const why = (g: Game, x: string, y: string) => chose(g, x, y) && chose(g, y, x) ? 'Se eligieron' : chose(g, x, y) ? `Lo pidió ${nameOf(s, x)}` : chose(g, y, x) ? `Lo pidió ${nameOf(s, y)}` : 'Por sorteo'
   const total = games.length + 1, last = step === total - 1

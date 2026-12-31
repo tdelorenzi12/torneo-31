@@ -50,6 +50,8 @@ const PRACTICA = ['Mostrame', 'Siguiente', 'Siguiente', 'Boni', 'Guardar: Boni']
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
+/** La app abierta, sin sortear. */
+const abierta = { ...base, tournament: { ...tournament, survey_size: 7, survey_done_at: T(1), opened_at: T(12), started_at: null }, answered: p, matches: [], news: [], drawn: false }
 const espera = { ...base, album: null, expenses: [], tournament: { ...tournament, opened_at: null, survey_size: 7 }, answered: [p[0]], news: [], players: players.map((x, i) => ({ ...x, linked: i % 3 !== 1 })) }
 const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, players }
 const invitado = { ...pocos, me: null, invited: p[5], players }
@@ -126,6 +128,12 @@ export const escenas: Escena[] = [
   { nombre: 'comenzar: faltan responder', hash: '#comienzo', datos: espera, quien: 'dueño' },
   { nombre: 'comenzar: con partidos de prueba', hash: '#comienzo', datos: { ...espera, matches: sorteado.matches, drawn: true }, quien: 'dueño' },
   { nombre: 'comenzar: uno no viene', hash: '#comienzo', datos: { ...espera, players: espera.players.map((x, i) => ({ ...x, active: i !== 1 })) }, quien: 'dueño', tocar: ['No viene'] },
+  { nombre: 'comenzar: abierta, falta arrancar', hash: '#comienzo', datos: abierta, quien: 'dueño' },
+  { nombre: 'abierta sin sortear: inicio de quien organiza', datos: abierta, quien: 'dueño' },
+  { nombre: 'abierta sin sortear: inicio de un jugador', datos: abierta },
+  { nombre: 'abierta sin sortear: partidos', hash: '#partidos', datos: abierta },
+  { nombre: 'abierta sin sortear: recorrido', datos: abierta, recorrido: true },
+  { nombre: 'abierta sin sortear: recorrido de los partidos', datos: abierta, recorrido: true, tocar: ['Mostrame', 'Siguiente'] },
   { nombre: 'comenzar: ya empezó', hash: '#comienzo', datos: sorteado, quien: 'dueño' },
   { nombre: 'comenzar: todo listo', datos: listos, quien: 'dueño' },
   { nombre: 'espera: ya voté', datos: espera, votos },

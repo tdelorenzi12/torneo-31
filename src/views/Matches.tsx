@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { rpc } from '../lib/db'
-import { askOf, inDispute, isPlayed, needsTeams, nextFor, nextUp, settled, sideOf } from '../lib/rules'
+import { askOf, inDispute, isPlayed, needsTeams, nextFor, nextUp, settled, sideOf, notStarted } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
 import { gameIcon, Icon } from './Icon'
 import { Confetti } from './Story'
+import { notOpen } from './Waiting'
 import { activeOf, altOf, Confirm, facing, gameOf, hasScore, indexOf, isDrawn, judgeOf, nameOf, names, peopleOf, redraw, reviewNote, sentence, side, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 /** Todos los partidos. Se toca uno y se abre su hoja. */
@@ -12,7 +13,7 @@ export function Matches({ s, edit, save, go, mine }: Props) {
   const on = s.matches.filter(m => gameOf(s, m)?.enabled), now = nextUp(s), closed = !!s.tournament.closed_at
   const later = on.filter(m => !isPlayed(m) && !now.includes(m))
   const played = on.filter(isPlayed).sort((a, b) => (b.played_at ?? '').localeCompare(a.played_at ?? ''))
-  const undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), waiting = surveyPending(s)
+  const undrawn = s.games.filter(g => g.enabled && !isDrawn(s, g)), waiting = surveyPending(s), early = notStarted(s) && !on.length
   const resting = now.length ? activeOf(s).filter(p => !now.some(m => peopleOf(m).includes(p.id))) : []
   const draw = (gs = undrawn) => save(() => redraw(s, gs, s.players), 'Sorteado')
   const enough = undrawn.filter(g => activeOf(s).length >= g.team_size * 2)
@@ -24,11 +25,11 @@ export function Matches({ s, edit, save, go, mine }: Props) {
       {group('Después', later)}
       {!on.length && <div className="card stack">
         <h2>Todavía no hay partidos</h2>
-        <p>{waiting ? 'Salen solos cuando todos respondan con quién quieren jugar.' : activeOf(s).length < 2 ? 'Primero se tienen que sumar los jugadores.' : 'Falta sortearlos.'}</p>
+        <p>{early ? 'Se sortean cuando arranque el torneo.' : waiting ? 'Salen solos cuando todos respondan con quién quieren jugar.' : activeOf(s).length < 2 ? 'Primero se tienen que sumar los jugadores.' : 'Falta sortearlos.'}</p>
       </div>}
       {undrawn.length > 0 && !closed && <section><h2>Sin sortear</h2>
         {undrawn.map(g => <div key={g.id} className={`ticket plain ${tint(s, g)}`}><Icon name={gameIcon(g)} size={30} /><b className="grow name">{g.name}</b><small>{g.team_size === 2 ? 'Parejas' : 'Uno contra uno'}</small></div>)}
-        {edit && enough.length > 0 && (waiting ? <Confirm onConfirm={() => draw(enough)}>Sortear sin esperar el cuestionario</Confirm> : <button className="wide" onClick={() => draw(enough)}>Sortear {names(enough.map(g => g.name))}</button>)}
+        {edit && early && !notOpen(s) ? <button className="wide" onClick={() => go('comienzo')}>Sortear y arrancar</button> : edit && enough.length > 0 && (waiting ? <Confirm onConfirm={() => draw(enough)}>Sortear sin esperar el cuestionario</Confirm> : <button className="wide" onClick={() => draw(enough)}>Sortear {names(enough.map(g => g.name))}</button>)}
       </section>}
       {group('Jugados', played)}
       {edit && !closed && <button className="wide after" onClick={() => go('nuevo')}>+ Agregar un juego</button>}

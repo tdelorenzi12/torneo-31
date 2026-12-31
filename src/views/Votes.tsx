@@ -81,7 +81,7 @@ export function Votes({ s, edit, mine, save }: Props) {
     <div className="stack votes" ref={box}>
       {edit && <p><b>{voted.length === all.length ? 'Ya votaron todos.' : `Votaron ${voted.length} de ${all.length}.`}</b>{voted.length > 0 && voted.length < all.length && ` ${all.length - voted.length === 1 ? 'Falta' : 'Faltan'} ${names(all.filter(p => !voted.includes(p)).map(p => p.name))}.`} Quién votó qué lo ves solo vos.</p>}
       {can ? <p>Marcá cuáles te gustan y cuáles no te van.{!edit && ' Lo que votes acá lo ve solo quien organiza.'}</p>
-        : !notOpen(s) && <p>La votación terminó cuando empezó el torneo.</p>}
+        : !notOpen(s) && <p>La votación terminó cuando se abrió la app.</p>}
       {games.map(g => (
         <div key={g.id} className={`vote ${tint(s, g)}`} role="group" aria-label={g.name}>
           <span className="row"><Icon name={gameIcon(g)} size={30} /><b className="name grow">{g.name}</b></span>

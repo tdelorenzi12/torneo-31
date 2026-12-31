@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import type { Album } from '../lib/album'
-import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
+import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState, notStarted } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { activities, Time } from './Bell'
 import { Face } from './Face'
@@ -71,10 +71,12 @@ function Now(props: All) {
     }
     if (state === 'open') {
       const slow = activeOf(s).filter(p => !s.answered.includes(p.id))
-      return <Card color="tint-0" title="Ya elegiste" faces={<div className="faces">{slow.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={56} />)}</div>}><p>{slow.length > 1 ? 'Faltan responder' : 'Falta que responda'} {names(slow.map(p => p.name))}. {notOpen(s) ? 'Los partidos se sortean cuando des la orden de comenzar.' : 'Apenas estén, salen los partidos.'}</p></Card>
+      return <Card color="tint-0" title="Ya elegiste" faces={<div className="faces">{slow.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={56} />)}</div>}><p>{slow.length > 1 ? 'Faltan responder' : 'Falta que responda'} {names(slow.map(p => p.name))}. {notStarted(s) ? edit ? 'Los partidos se sortean cuando des la orden.' : 'Los partidos se sortean cuando arranque el torneo.' : 'Apenas estén, salen los partidos.'}</p></Card>
     }
     const day = dayOf(s, mine), next = nextFor(s, mine)
-    if (state === 'done' && !s.matches.length && notOpen(s)) return <Card color="tint-4" title="¡Está todo listo!" faces={<Seats s={s} size={48} />} action="Comenzar el torneo" onClick={() => go('comienzo')}><p>Ya respondieron todos y te están esperando.</p></Card>
+    if (state === 'done' && !s.matches.length && notStarted(s)) return !edit ? <Card color="tint-4" title="Falta poco" faces={<Seats s={s} size={48} />}><p>Los partidos se sortean cuando arranque el torneo. Mientras, recorré la app y subí fotos.</p></Card>
+      : notOpen(s) ? <Card color="tint-4" title="¡Está todo listo!" faces={<Seats s={s} size={48} />} action="Abrir la app" onClick={() => go('comienzo')}><p>Ya respondieron todos y te están esperando.</p></Card>
+      : <Card color="tint-4" title="La app está abierta" faces={<Seats s={s} size={48} />} action="Sortear y arrancar" onClick={() => go('comienzo')}><p>Todos pueden usarla. Cuando quieras empezar a jugar, sorteá los partidos.</p></Card>
     if (state === 'done' && !s.matches.length) return <Card color="tint-0" title="Sorteando los partidos…" />
     if (state === 'done' && !drawSeen(s) && !day.some(isPlayed)) return <Card color="tint-4" title="¡Salieron los partidos!" faces={<Seats s={s} size={48} />} action="Ver quién juega con quién" onClick={() => go('grupos')} />
     if (next) {
@@ -110,6 +112,7 @@ function Host({ s, edit, mine, go, save }: Props) {
   const dispute = s.matches.find(m => inDispute(m) && gameOf(s, m).enabled && !askOf(m, mine, edit))
   const [text, action, act]: [string, string, () => void] | [] = surveyState(s) === 'joining' ? [`Van ${n} de ${s.tournament.survey_size}. Mandales su invitación.`, 'Invitar', () => go('invitar')]
     : notOpen(s) ? !mine || surveyState(s) !== 'done' || s.matches.length ? ['Los demás están en la sala de espera hasta que des la orden.', 'Ver', () => go('comienzo')] : []
+    : notStarted(s) ? !mine || surveyState(s) !== 'done' || s.matches.length ? ['La app está abierta. No se cargan resultados hasta que arranques el torneo.', 'Ver', () => go('comienzo')] : []
     : surveyPending(s) || n < 2 ? []
     : dispute ? [`No coinciden en ${gameOf(s, dispute).name}: lo define ${judgeOf(s, dispute)}.`, 'Ver', () => go('partido/' + dispute.id)]
     : undrawn.length ? [`Falta sortear ${names(undrawn.map(g => g.name))}.`, 'Sortear', () => void save(() => redraw(s, undrawn, s.players), 'Sorteado')]

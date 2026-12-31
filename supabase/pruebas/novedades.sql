@@ -74,7 +74,7 @@ begin
   perform public.draw_teams(m);
   x := pg_temp.salio(); assert x = 'nada', x;
   update public.matches set teams_at = null where id = m;
-  update public.tournaments set opened_at = now() where id = t;
+  update public.tournaments set opened_at = now(), started_at = now() where id = t;
   x := pg_temp.salio(); assert x like '¡Arrancó el torneo!%', x;
 
   -- Ya empezado: los equipos, a todos menos a quien los sorteó, y una sola vez.

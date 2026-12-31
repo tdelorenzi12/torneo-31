@@ -29,7 +29,7 @@ begin
   assert pg_temp.dice(format('insert into public.group_invites (tournament_id, code) values (%L, %L)', t, 'facil')) <> 'anduvo', 'el código no lo elige nadie';
   insert into public.group_invites (tournament_id) values (t) returning group_invites.code into code;
   assert code ~ '^[0-9a-f]{32}$', 'lo pone la base';
-  update public.tournaments set opened_at = now() where id = t;
+  update public.tournaments set opened_at = now(), started_at = now() where id = t;
 
   perform pg_temp.es(null);
   assert public.get_tournament(s) is null and public.get_tournament(s, repeat('0', 32)) is null, 'sin el código no se ve nada';

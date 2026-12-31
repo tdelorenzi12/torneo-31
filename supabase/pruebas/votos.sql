@@ -84,9 +84,14 @@ begin
   x := public.get_tournament(s) -> 'answers' -> pg_temp.id(1)::text;
   assert x -> nuevo::text = jsonb_build_array(pg_temp.id(0)) and x -> g::text = jsonb_build_array(pg_temp.id(2)), 'se suma a lo que ya había elegido';
 
-  -- Al empezar se termina la votación y el cuestionario, pero lo votado queda.
+  -- Al abrir la app se termina la votación; el cuestionario sigue hasta que arranca. Lo votado queda.
   perform pg_temp.entra(0);
   update public.tournaments set opened_at = now() where id = t;
+  perform pg_temp.entra(1);
+  assert pg_temp.dice(format('select public.vote_game(%L, ''no'')', g)) = 'La votación ya terminó.', 'abierta ya no se vota';
+  perform public.submit_survey(t, public.get_tournament(s) -> 'answers' -> pg_temp.id(1)::text);
+  perform pg_temp.entra(0);
+  update public.tournaments set opened_at = now(), started_at = now() where id = t;
   perform pg_temp.entra(1);
   assert pg_temp.dice(format('select public.vote_game(%L, ''no'')', g)) = 'La votación ya terminó.' and pg_temp.dice(format('select public.propose_game(%L, ''Tejo'')', t)) = 'La votación ya terminó.', 'cerrada';
   assert pg_temp.dice(format('select public.submit_survey(%L, ''{}'')', t)) = 'El cuestionario ya se cerró.', 'y el cuestionario';

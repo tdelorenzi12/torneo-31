@@ -141,7 +141,7 @@ test('la campanita cuenta lo que falta leer, lleva a cada cosa y no se repite', 
   await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
   const [yo, beto, , dani] = torneo.players.map(p => p.id)
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
-  const dato = { ...torneo, me: yo, players, news: [] as object[], expenses: [], matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null } }
+  const dato = { ...torneo, me: yo, players, news: [] as object[], expenses: [], matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null, started_at: null as string | null } }
   const idea = { id: 'a', name: 'Pool', by: [beto], who: beto, at: '2026-12-30T22:00:00Z', declined: false, game: null, off: null }
   await fakeBase(page, dato)
   await page.route(/rpc\/get_votes/, r => r.fulfill({ json: { games: {}, ideas: [idea, { ...idea, id: 'b', name: 'Truco', by: [dani], who: dani, at: '2026-12-30T23:00:00Z' }, { ...idea, id: 'c', name: 'Tejo', by: [yo], who: yo }] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
@@ -159,10 +159,10 @@ test('la campanita cuenta lo que falta leer, lleva a cada cosa y no se repite', 
   await expect(page.locator('.notices .fresh')).toHaveCount(0)
 
   // Con el torneo empezado: un resultado, las dos fotos de la prueba y el arranque. Las propuestas ya no están.
-  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
+  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.tournament.started_at = '2026-12-31T13:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
   await page.goto(link + '?empezo')
-  await campana(3).click() // la otra foto es propia
-  await expect(page.locator('.notices .line')).toHaveText([/Beto subió una foto/, /FIFA: Ana le ganó a Beto 3 a 1/, /Arrancó el torneo/])
+  await campana(4).click() // la otra foto es propia
+  await expect(page.locator('.notices .line')).toHaveText([/Beto subió una foto/, /FIFA: Ana le ganó a Beto 3 a 1/, /Arrancó el torneo/, /Se abrió la app/])
   await page.locator('.notices .line', { hasText: 'FIFA: Ana' }).click()
   await expect(page.getByRole('dialog', { name: 'Partido' })).toBeVisible()
 })
@@ -527,14 +527,33 @@ test('hasta que empieza, un jugador queda en la sala de espera, y al empezar se 
   await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
 })
 
-test('quien organiza da la orden de comenzar, aunque falte alguien, y se sortea con los que están', async ({ page }) => {
+test('con la app abierta y sin arrancar, un jugador la usa sin partidos, y al arrancar se sortea', async ({ page }) => {
+  await page.addInitScript(k => { sessionStorage.setItem('en-el-navegador', '1'); localStorage.setItem('recorrido:' + k, '1') }, torneo.tournament.slug)
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, me: players[0].id, players, matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: '2026-12-31T13:00:00Z', started_at: null as string | null } }
+  let sorteos = 0
+  page.on('request', r => { if (r.url().includes('first_draw')) sorteos++ })
+  await fakeBase(page, dato)
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Falta poco' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Sortear/ })).toHaveCount(0)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForTimeout(500)
+  expect(sorteos).toBe(0)
+  dato.tournament.started_at = '2026-12-31T18:00:00Z'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => sorteos).toBeGreaterThan(0)
+})
+
+test('quien organiza abre la app sin sortear, y después sortea y arranca con los que están', async ({ page }) => {
   await page.addInitScript(({ user }) => {
     sessionStorage.setItem('en-el-navegador', '1')
     localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user }))
   }, { user: { id: '00000000-0000-4000-8000-000000000099', aud: 'authenticated', email: 'a@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-12-30T12:00:00Z' } })
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `00000000-0000-4000-8000-0000000003${10 + i}`, name: 'J' + i, active: true, linked: i < 7, photo_at: '2026-12-31T12:00:00Z' }))
   const dato = { ...torneo, me: players[0].id, players, matches: [] as object[], news: [], drawn: false, answered: players.slice(0, 6).map(p => p.id),
-    tournament: { ...torneo.tournament, survey_size: 8, survey_done_at: null as string | null, opened_at: null as string | null } }
+    tournament: { ...torneo.tournament, survey_size: 8, survey_done_at: null as string | null, opened_at: null as string | null, started_at: null as string | null } }
   let sorteo: { side_a: string[]; side_b: string[] }[] = []
   await page.route(url => url.hostname !== 'localhost', route => {
     const r = route.request(), url = r.url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -550,6 +569,20 @@ test('quien organiza da la orden de comenzar, aunque falte alguien, y se sortea 
   })
   await page.routeWebSocket(/base\.invalid/, () => {})
   await page.goto(link + '#comienzo')
+  await page.getByRole('button', { name: 'Abrir la app' }).click()
+  await page.getByRole('button', { name: /Seguro/ }).click()
+  await expect.poll(() => dato.tournament.opened_at).toBeTruthy()
+  // Ya respondieron todos y la app está abierta: igual no se sortea hasta la orden.
+  dato.tournament.survey_done_at = '2026-12-31T12:00:00Z'
+  await page.evaluate(k => localStorage.setItem('recorrido:' + k, '1'), torneo.tournament.slug)
+  await page.goto(link + '?2#hoy')
+  await expect(page.getByRole('heading', { name: 'La app está abierta' })).toBeVisible()
+  await page.goto(link + '?3#partidos')
+  await expect(page.getByText('Se sortean cuando arranque el torneo.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Sortear (?!y arrancar)/ })).toHaveCount(0)
+  expect(sorteo).toEqual([]); expect(dato.tournament.started_at).toBeNull()
+  dato.tournament.survey_done_at = null
+  await page.goto(link + '?4#comienzo')
   await expect(page.getByText(/entre los 8\. Falta que respondan J6 y J7/)).toBeVisible()
   const last = page.locator('.line', { hasText: 'J7' })
   await last.getByRole('button', { name: 'No viene' }).click()
@@ -558,10 +591,10 @@ test('quien organiza da la orden de comenzar, aunque falte alguien, y se sortea 
   expect(dato.tournament.survey_size).toBe(7)
   await expect(page.getByText(/entre los 7\. Falta que respondan J6/)).toBeVisible()
   expect(sorteo).toEqual([])
-  await page.getByRole('button', { name: 'Comenzar el torneo' }).click()
+  await page.locator('.scroll').getByRole('button', { name: 'Sortear y arrancar' }).click()
   await page.getByRole('button', { name: /Seguro/ }).click()
   await expect.poll(() => sorteo.length).toBeGreaterThan(0)
-  expect(dato.tournament.opened_at).toBeTruthy()
+  expect(dato.tournament.started_at).toBeTruthy()
   expect(new Set(sorteo.flatMap(m => [...m.side_a, ...m.side_b]))).toEqual(new Set(players.slice(0, 7).map(p => p.id)))
 })
 
