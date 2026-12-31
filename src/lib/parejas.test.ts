@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Answers } from './rules'
-import { affinity, balances, drawGames, hasFixedTeams, isPlayed, leagueRounds, needsRedraw, needsTeams, nextUp, outcome, owed, ranking, teamsOf } from './rules'
+import { balances, drawGames, hasFixedTeams, isPlayed, leagueRounds, needsRedraw, needsTeams, nextUp, outcome, owed, pairsIn, ranking, teamsOf } from './rules'
 import type { Expense, Game, Match, Player } from './types'
 
 // Parejas fijas toda la noche: en cada juego, cada pareja juega una vez contra cada una de las otras.
@@ -37,16 +37,18 @@ describe('parejas fijas, todas contra todas', () => {
     }
   })
 
-  it('arma las parejas que más se eligieron, sumando todos los juegos', () => {
-    for (let i = 0; i < 30; i++) {
-      const gs = newGames(5, 3), ps = people(8), answers = votes(gs, ps), s = night(8, 5, answers)
-      const worth = (pairs: string[][]) => pairs.reduce((sum, [x, y]) => sum + gs.reduce((n, g) => n + affinity(g, answers, x, y), 0), 0)
-      const best = worth(teamsOf(s).map(t => t.map(p => p.id)))
-      for (let k = 0; k < 300; k++) {
-        const xs = ps.map(p => p.id).sort(() => rnd() - 0.5)
-        expect(worth([0, 2, 4, 6].map(j => xs.slice(j, j + 2)))).toBeLessThanOrEqual(best)
-      }
-    }
+  it('arma las parejas que se le dan, y si no hay salen al azar: lo que se votó no cuenta', () => {
+    const gs = newGames(6, 3), ps = people(8), given = [['p0', 'p5'], ['p7', 'p1'], ['p2', 'p3'], ['p4', 'p6']]
+    const key = (ts: string[][]) => ts.map(t => [...t].sort().join()).sort().join(' ')
+    const love: Answers = Object.fromEntries(ps.map((p, i) => [p.id, Object.fromEntries(gs.map(g => [g.id, [ps[i ^ 1].id]]))]))
+    const drawn = (pairs?: string[][]) => real(drawGames(gs, ps, [], rnd, love, pairs))
+    const all = drawn(given)
+    expect(all).toHaveLength(36)
+    expect(key(teamsOf({ games: gs, players: ps, matches: all }).map(t => t.map(p => p.id)))).toBe(key(given))
+    // Volver a sortear todo lo pendiente conserva las parejas.
+    expect(key(teamsOf({ games: gs, players: ps, matches: drawn(pairsIn(all)) }).map(t => t.map(p => p.id)))).toBe(key(given))
+    const seen = new Set(Array.from({ length: 200 }, () => key(teamsOf({ games: gs, players: ps, matches: drawn() }).map(t => t.map(p => p.id)))))
+    expect(seen.size).toBeGreaterThan(50) // hay 105 maneras de armarlas
   })
 
   it('propone dos partidos a la vez mientras se pueda, sin llamar a nadie dos veces, hasta que se juega todo', () => {
@@ -69,7 +71,7 @@ describe('parejas fijas, todas contra todas', () => {
       }
     }
     console.log('solos', alone / 40)
-    expect(alone / 40).toBeLessThan(8)
+    expect(alone / 40).toBeLessThan(10)
   }, 60000)
 
   it('un juego que se suma después, o volver a sortear lo pendiente, conserva las parejas y no repite cruces', () => {

@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import type { Album } from '../lib/album'
-import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, started, surveyState, notStarted } from '../lib/rules'
+import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, started, surveyState, notStarted, teamsOf } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { activities, Time } from './Bell'
 import { Face } from './Face'
@@ -137,7 +137,7 @@ function stops({ s, mine }: Props): Stop[] {
     const all = s.matches.filter(m => m.game_id === g.id), n = all.filter(isPlayed).length
     return { key: g.id, icon: gameIcon(g), color: tint(s, g), title: g.name, note: all.length ? `Van ${n} de ${all.length} partidos` : 'Falta sortear', done: all.length > 0 && n === all.length, to: 'partidos' }
   }), end]
-  const survey: Stop[] = state === 'off' ? [] : [{ key: 'elegir', icon: 'corazon', color: 'tint-3', title: 'Elegir con quién', note: state === 'done' ? 'Mirá qué pidió cada uno' : state === 'joining' ? `Cuando sean ${t.survey_size}` : s.answered.includes(mine) ? 'Ya respondiste' : 'Te toca responder', done: state === 'done' || s.answered.includes(mine), to: state === 'done' && s.matches.length ? 'grupos' : undefined }]
+  const survey: Stop[] = state === 'off' ? [] : [{ key: 'elegir', icon: 'corazon', color: 'tint-3', title: teamsOf(s).length ? 'Las parejas' : 'Elegir con quién', note: teamsOf(s).length ? 'Mirá con quién le tocó a cada uno' : state === 'done' ? s.matches.length ? 'Mirá qué pidió cada uno' : 'Ya respondieron todos' : state === 'joining' ? `Cuando sean ${t.survey_size}` : s.answered.includes(mine) ? 'Ya respondiste' : 'Te toca responder', done: state === 'done' || s.answered.includes(mine), to: state === 'done' && s.matches.length ? 'grupos' : undefined }]
   const day = dayOf(s, mine)
   const matches = day.map((m): Stop => {
     const g = gameOf(s, m)

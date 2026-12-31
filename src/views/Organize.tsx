@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { groupCode, invites, replacePending, rpc, run, supabase } from '../lib/db'
-import { inDispute, isPlayed, leagueRounds, needsRedraw, outcome, surveyState, unplayed, WIN, notStarted } from '../lib/rules'
+import { inDispute, isPlayed, leagueRounds, needsRedraw, outcome, surveyState, teamsOf, unplayed, WIN, notStarted } from '../lib/rules'
 import type { Game, Idea, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
 import { Votes } from './Votes'
 import { notOpen } from './Waiting'
-import { Confirm, indexOf, isDrawn, leagueOf, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, startTournament, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, leagueOf, nameOf, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, startTournament, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Abrir y arrancar', cierre: 'Cerrar el torneo' }
 
@@ -234,7 +234,7 @@ function SurveyAdmin({ s, save, go }: Props) {
   }, 'Cuestionario abierto')
   return (
     <div className="stack">
-      <p>Cada uno elige con quién quiere jugar cada juego. Los partidos se sortean cuando arranques el torneo. {s.games.some(g => g.enabled && leagueOf(s, g)) ? 'Las parejas se arman con lo que pidieron todos, sumando los juegos, y son las mismas toda la noche.' : 'En parejas, los equipos se sortean al momento de jugar cada partido.'}</p>
+      <p>Cada uno elige con quién quiere jugar cada juego. Los partidos se sortean cuando arranques el torneo. {s.games.some(g => g.enabled && leagueOf(s, g)) ? 'Las parejas no salen de acá: las armás vos o se sortean al arrancar, y son las mismas toda la noche.' : 'En parejas, los equipos se sortean al momento de jugar cada partido.'}</p>
       {(state === 'joining' || state === 'open') && <>
         <label>¿Cuántos van a jugar?<input key={t.survey_size} type="number" min="2" max="30" inputMode="numeric" defaultValue={t.survey_size} onBlur={e => { const v = Math.min(30, Math.max(2, Math.round(+e.target.value || t.survey_size))); e.target.value = String(v); if (v !== t.survey_size) set({ survey_size: v }, 'Guardado') }} /></label>
         {state === 'joining' && <p>Hay {active.length} de {t.survey_size}. Si cargás los nombres que faltan en <button className="link" onClick={() => go('jugadores')}>Jugadores</button>, se abre ya mismo.</p>}
@@ -328,9 +328,14 @@ function Opening({ s, save, go }: Props) {
   const open = async () => { if (await set({ opened_at: new Date().toISOString() }, '¡La app está abierta!')) go('hoy') }
   // Termina el cuestionario con las respuestas que haya y sortea con quienes están.
   const start = async () => {
-    if (await save(() => startTournament(s), '¡Arrancó el torneo!')) go('hoy')
+    if (await save(() => startTournament(s, league ? pairs : null), '¡Arrancó el torneo!')) go('hoy')
   }
-  const [busy, once] = useOnce(), league = s.games.filter(g => g.enabled).map(g => leagueOf(s, g)).find(Boolean)
+  const [busy, once] = useOnce(), league = s.games.filter(g => g.enabled).map(g => leagueOf(s, g)).find(Boolean) || teamsOf(s).length > 0
+  // Las parejas que armó a mano. Nulo mientras no toque nada: se ven las que ya estén guardadas.
+  const [mine, setMine] = useState<string[][] | null>(null), [one, setOne] = useState('')
+  const pairs = mine?.filter(t => t.every(id => active.some(p => p.id === id))) ?? null, shown = pairs ?? teamsOf(s).map(t => t.map(p => p.id))
+  const loose = active.filter(p => !shown.some(t => t.includes(p.id))), half = shown.length > 0 && loose.length > 0
+  const pick = (id: string) => { if (!one || one === id) return setOne(one ? '' : id); setMine([...shown, [one, id]]); setOne('') }
   // Vuelve todo a antes del sorteo. Lo que cada uno contestó queda.
   const clear = () => save(() => run(
     supabase.from('tournaments').update({ survey_done_at: null, tiebreak_winner: null }).eq('id', t.id),
@@ -351,11 +356,12 @@ function Opening({ s, save, go }: Props) {
         <button onClick={() => go('espera')}>Ver la sala de espera</button>
       </> : <>
         <p><b>La app está abierta para todos.</b> Nadie puede cargar resultados hasta que arranques.</p>
-        <p>{s.matches.length ? 'Al arrancar se ven los partidos ya sorteados' : `Al arrancar se sortean ${league ? `${active.length / 2} parejas para toda la noche, y en cada juego de a dos juegan todas contra todas` : `los partidos entre los ${active.length}`}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, les toca por sorteo` : ''}`}. Les llega otro aviso.</p>
-        <Confirm primary disabled={!!t.closed_at || played || busy || active.length < 2} onConfirm={() => once(start)}>{busy ? 'Sorteando…' : 'Sortear y arrancar'}</Confirm>
+        <p>{shown.length && league ? half ? `Falta armar ${loose.length / 2 > 1 ? `${loose.length / 2} parejas` : 'una pareja'}.` : 'Al arrancar, en cada juego de a dos juegan todas contra todas estas parejas' : s.matches.length ? 'Al arrancar se ven los partidos ya sorteados' : `Al arrancar se sortean ${league ? `${active.length / 2} parejas para toda la noche, y en cada juego de a dos juegan todas contra todas` : `los partidos entre los ${active.length}`}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, igual juegan` : ''}`}{half ? '' : '.'} Les llega otro aviso.</p>
+        {league && <Pairs s={s} pairs={shown} loose={loose} one={one} pick={pick} undo={t => { setMine(shown.filter(x => x !== t)); setOne('') }} />}
+        <Confirm primary disabled={!!t.closed_at || played || busy || half || active.length < 2} onConfirm={() => once(start)}>{busy ? 'Guardando…' : shown.length && league ? 'Arrancar con estas parejas' : 'Sortear y arrancar'}</Confirm>
       </>}
       {played && <p className="error">Primero borrá los partidos de prueba: si no, esos resultados cuentan.</p>}
-      {s.matches.length > 0 && <div className="stack warn">
+      {s.matches.length > 0 && (played || !teamsOf(s).length) && <div className="stack warn">
         <p><b>Hay {s.matches.length} partidos ya sorteados{played && ', con resultados'}.</b> Mientras estén, nadie puede contestar el cuestionario. Los demás no los ven.</p>
         <Confirm onConfirm={clear}>Borrar los partidos de prueba</Confirm>
       </div>}
@@ -367,6 +373,18 @@ function Opening({ s, save, go }: Props) {
       {!waiting && !t.closed_at && back}
     </div>
   )
+}
+
+/** Armar las parejas a mano: se tocan dos y quedan juntos. */
+function Pairs({ s, pairs, loose, one, pick, undo }: { s: Snapshot; pairs: string[][]; loose: Player[]; one: string; pick: (id: string) => void; undo: (t: string[]) => void }) {
+  return <>
+    <h2>Las parejas</h2>
+    {pairs.map(t => <div className="line row item" key={t.join()}><span className="faces">{t.map(id => <Face key={id} index={indexOf(s, id)} size={36} />)}</span><span className="grow">{names(t.map(id => nameOf(s, id)))}</span><button onClick={() => undo(t)}>Separar</button></div>)}
+    {loose.length > 0 && <>
+      <p>{one ? `Ahora tocá a la pareja de ${nameOf(s, one)}.` : pairs.length ? 'Tocá a los dos de la pareja que sigue.' : '¿Ya las sortearon ustedes? Tocá de a dos para armarlas. Si no, salen al azar.'}</p>
+      <div className="who">{loose.map(p => <button key={p.id} type="button" aria-pressed={one === p.id} onClick={() => pick(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}</button>)}</div>
+    </>}
+  </>
 }
 
 function Closing({ s, save, go }: Props) {

@@ -249,7 +249,7 @@ function Survey({ s, save, mine, all, onDone, close }: Props & { all?: boolean; 
     <Page key={g.id} color={tint(s, g)} step={[at, games.length]} back={at ? () => slide('back', () => setStep(at - 1)) : undefined} close={close}
       title={pair ? `¿Con quién hacés pareja en ${g.name}?` : `¿Contra quién jugás al ${g.name}?`}
       foot={<button className="primary" disabled={busy} onClick={next}>{!picked.length ? 'Me da igual' : last ? 'Enviar' : 'Siguiente'}{!picked.length && last ? ', enviar' : ''}</button>}>
-      <p>{added.length > 0 && <b>Es un juego nuevo. </b>}Tocá hasta dos, en orden. {pair ? leagueOf(s, g) ? 'Las parejas son las mismas toda la noche: salen de lo que pidan todos, sumando los juegos.' : 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
+      <p>{added.length > 0 && <b>Es un juego nuevo. </b>}Tocá hasta dos, en orden. {pair ? leagueOf(s, g) ? 'Es solo para saber: las parejas salen por sorteo y son las mismas toda la noche.' : 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
       <div className="who">{others.map(p => {
         const n = picked.indexOf(p.id)
         return <button key={p.id} type="button" aria-pressed={n >= 0} onClick={() => toggle(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}<small>{n < 0 ? '\u00a0' : n ? '2ª opción' : '1ª opción'}</small></button>
@@ -278,10 +278,9 @@ export function DrawStory({ s, mine, back, go }: Props) {
     <Page color="tint-4" title="¡Salieron las parejas!" {...frame}>
       <p>Son las mismas <b>toda la noche</b>. En cada juego, cada pareja juega una vez contra cada una de las otras.</p>
       {teams.map(([x, y]) => {
-        const a = games.some(g => chose(g, x.id, y.id)), b = games.some(g => chose(g, y.id, x.id))
         return <div className={`group row${[x.id, y.id].includes(mine) ? ' own' : ''}`} key={x.id}>
           <span className="faces">{[x, y].map(p => <Face key={p.id} index={indexOf(s, p.id)} size={52} />)}</span>
-          <span className="grow"><b>{list([x.name, y.name])}</b><small>{a && b ? 'Se eligieron' : a || b ? `Lo pidió ${a ? x.name : y.name}` : 'Por sorteo'}</small></span>
+          <span className="grow"><b>{list([x.name, y.name])}</b></span>
         </div>
       })}
     </Page>
@@ -307,7 +306,7 @@ export function DrawStory({ s, mine, back, go }: Props) {
         <span className="faces">{peopleOf(m).map(id => <Face key={id} index={indexOf(s, id)} size={g.team_size === 2 ? 30 : 44} />)}</span>
         <span className="grow"><b>{versus(s, m)}</b>{g.team_size === 1 && <small>{why(g, m.side_a[0], m.side_b[0])}</small>}</span>
       </div>)}
-      {hasVotes(g, s.answers) && <details><summary>Qué eligió cada uno</summary>
+      {hasVotes(g, s.answers) && !hasFixedTeams(matches[0]) && <details><summary>Qué eligió cada uno</summary>
         {s.players.filter(p => s.answers[p.id]).map(p => { const ids = (s.answers[p.id][g.id] ?? []).filter(id => s.players.some(x => x.id === id)); return <p key={p.id}><b>{p.name}:</b> {ids.length ? ids.map(id => nameOf(s, id)).join(', ') : 'le da igual'}</p> })}
       </details>}
     </Page>

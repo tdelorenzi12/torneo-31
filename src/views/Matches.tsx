@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { rpc } from '../lib/db'
-import { askOf, inDispute, isPlayed, needsTeams, nextFor, nextUp, settled, sideOf, notStarted } from '../lib/rules'
+import { askOf, inDispute, isPlayed, needsTeams, nextFor, nextUp, settled, sideOf, notStarted, teamsOf } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { Face, type Mood } from './Face'
 import { gameIcon, Icon } from './Icon'
@@ -33,7 +33,7 @@ export function Matches({ s, edit, save, go, mine }: Props) {
       </section>}
       {group('Jugados', played)}
       {edit && !closed && <button className="wide after" onClick={() => go('nuevo')}>+ Agregar un juego</button>}
-      {s.tournament.survey_done_at && on.length > 0 && <button className="link light" onClick={() => go('grupos')}>Ver quién juega con quién y qué eligió cada uno</button>}
+      {s.tournament.survey_done_at && on.length > 0 && <button className="link light" onClick={() => go('grupos')}>Ver quién juega con quién{teamsOf(s).length ? '' : ' y qué eligió cada uno'}</button>}
     </>
   )
 }

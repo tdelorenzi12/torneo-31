@@ -627,7 +627,7 @@ test('con la app abierta y sin arrancar, un jugador la usa sin partidos, y al ar
   await expect.poll(() => sorteos).toBeGreaterThan(0)
 })
 
-test('quien organiza sortea parejas fijas: se guardan todas contra todas antes de arrancar', async ({ page }) => {
+for (const modo of ['al azar', 'armadas a mano', 'cargadas de antes']) test(`quien organiza arranca con parejas fijas ${modo}: se guardan todas contra todas antes de arrancar`, async ({ page }) => {
   await page.addInitScript(({ user, k }) => {
     sessionStorage.setItem('en-el-navegador', '1'); localStorage.setItem('recorrido:' + k, '1')
     localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user }))
@@ -636,7 +636,9 @@ test('quien organiza sortea parejas fijas: se guardan todas contra todas antes d
   const games = torneo.games.map(g => ({ ...g, team_size: 2 }))
   const dato = { ...torneo, me: players[0].id, players, games, matches: [] as object[], news: [], drawn: false, answered: players.map(p => p.id),
     tournament: { ...torneo.tournament, survey_size: 8, survey_done_at: '2026-12-31T12:00:00Z', opened_at: '2026-12-31T13:00:00Z', started_at: null as string | null } }
-  let cortar = true, sorteos = 0
+  const nuestras = [[0, 5], [7, 1], [2, 3], [4, 6]].map(t => t.map(i => players[i].id))
+  if (modo === 'cargadas de antes') dato.matches = games.flatMap(g => [0, 1, 2].flatMap(i => nuestras.slice(i + 1).map((side_b, k) => ({ id: g.id.slice(0, -2) + i + k, game_id: g.id, side_a: nuestras[i], side_b, position: i * 3 + k, score_a: null, score_b: null, played_at: null, teams_at: '1970-01-01T00:00:00+00:00' }))))
+  let cortar = modo !== 'cargadas de antes', sorteos = 0
   await page.route(url => url.hostname !== 'localhost', route => {
     const r = route.request(), url = r.url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
     const ok = (json: unknown = null) => route.fulfill({ json, headers })
@@ -656,16 +658,31 @@ test('quien organiza sortea parejas fijas: se guardan todas contra todas antes d
   })
   await page.routeWebSocket(/base\.invalid/, () => {})
   await page.goto(link + '#comienzo')
-  await expect(page.getByText(/se sortean 4 parejas para toda la noche/)).toBeVisible()
-  const start = async () => { await page.locator('.scroll').getByRole('button', { name: 'Sortear y arrancar' }).click(); await page.getByRole('button', { name: /Seguro/ }).click() }
-  await start()
-  await expect(page.getByText('No se pudo guardar')).toBeVisible()
-  expect(dato.tournament.started_at).toBeNull()
+  if (modo === 'cargadas de antes') await expect(page.locator('.line', { hasText: 'J0 y J5' })).toBeVisible()
+  else await expect(page.getByText(/se sortean 4 parejas para toda la noche/)).toBeVisible()
+  await expect(page.getByText('partidos de prueba')).toHaveCount(0)
+  const boton = page.locator('.scroll').getByRole('button', { name: modo === 'al azar' ? 'Sortear y arrancar' : 'Arrancar con estas parejas' })
+  if (modo === 'armadas a mano') {
+    const toca = (n: string) => page.locator('.who').getByRole('button', { name: n, exact: true }).click()
+    // Una equivocada se separa, y a medio armar no deja arrancar.
+    await toca('J0'); await toca('J1')
+    await expect(boton).toBeDisabled()
+    await page.locator('.line', { hasText: 'J0 y J1' }).getByRole('button', { name: 'Separar' }).click()
+    for (const n of [0, 5, 7, 1, 2, 3, 4, 6]) await toca('J' + n)
+  }
+  const start = async () => { await boton.click(); await page.getByRole('button', { name: /Seguro/ }).click() }
+  if (cortar) {
+    await start()
+    await expect(page.getByText('No se pudo guardar')).toBeVisible()
+    expect(dato.tournament.started_at).toBeNull()
+  }
   await start()
   await expect.poll(() => dato.tournament.started_at).toBeTruthy()
   const all = dato.matches as { side_a: string[]; side_b: string[] }[]
   expect(all).toHaveLength(12)
-  expect(new Set(all.flatMap(m => [m.side_a, m.side_b].map(x => [...x].sort().join()))).size).toBe(4)
+  const parejas = new Set(all.flatMap(m => [m.side_a, m.side_b].map(x => [...x].sort().join())))
+  expect(parejas.size).toBe(4)
+  if (modo !== 'al azar') expect([...parejas].sort()).toEqual(nuestras.map(t => [...t].sort().join()).sort())
   expect(games.map(g => g.rounds)).toEqual([3, 3])
   await page.getByRole('button', { name: 'Ver quién juega con quién' }).first().click()
   await expect(page.getByRole('heading', { name: '¡Salieron las parejas!' })).toBeVisible()
