@@ -18,7 +18,9 @@ export type Props = { s: Snapshot; edit: boolean; save: Save; undo: Undo | null
 }
 
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('es-AR')
-export const num = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
+export const num = (n: number, decimals = 1) => n.toLocaleString('es-AR', { maximumFractionDigits: decimals })
+/** Los puntos llevan dos decimales: un partido de más puede valer 0,75. */
+export const points = (n: number) => num(n, 2)
 export const nameOf = (s: Snapshot, id: string) => s.players.find(p => p.id === id)?.name ?? '?'
 /** "Ana, Fede y Tomi" */
 export const names = (xs: string[]) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' y ' + xs.at(-1) : xs[0] ?? ''
