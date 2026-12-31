@@ -12,6 +12,8 @@ export type Game = {
   rounds: number; enabled: boolean; note: string; position: number
   /** El dibujo elegido. Vacío: se adivina por el nombre. */
   icon?: string | null
+  /** Cuándo se sumó. Vacío: antes de que se anotara. */
+  created_at?: string | null
 }
 export type Player = { id: string; name: string; active: boolean; /** Ya tiene cuenta. */ linked?: boolean; /** Cuándo cambió su foto. */ photo_at?: string | null }
 export type Match = {
@@ -42,7 +44,9 @@ export type Expense = {
 }
 export type Vote = 'gusta' | 'no'
 /** Un juego que propusieron. `by`: quiénes lo pidieron. `game`: ya está en el torneo. `off`: es uno que quien organiza había sacado. */
-export type Idea = { id: string; name: string; by: string[]; declined: boolean; game: string | null; off: string | null }
+export type Idea = { id: string; name: string; by: string[]; declined: boolean; game: string | null; off: string | null
+  /** Cuándo se propuso y quién. */
+  at?: string; who?: string | null }
 /** Lo que se vota en la sala de espera: por juego, qué marcó cada uno. A quien no organiza le llega solo lo suyo. */
 export type Ballot = { games: Record<string, Record<string, Vote>>; ideas: Idea[] }
 /** Por juego, a quién eligió: primera y segunda opción. */

@@ -1,8 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import type { Album } from '../lib/album'
-import { run, supabase } from '../lib/db'
 import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
+import { activities, Time } from './Bell'
 import { Face } from './Face'
 import { AlbumCard } from './Gallery'
 import { gameIcon, Icon, type IconName } from './Icon'
@@ -11,7 +11,7 @@ import { Eve } from './NewYear'
 import { VotesCard } from './Votes'
 import { notOpen } from './Waiting'
 import { missingStep, drawSeen, Seats } from './Story'
-import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, points, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
+import { activeOf, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, points, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, type Props } from './shared'
 
 type All = Props & { join: () => void; album: Album | null }
 
@@ -175,17 +175,8 @@ function Board(props: All) {
   )
 }
 
-/** Actividades: resultados y avisos de quien organiza, de lo más nuevo a lo más viejo. Confirmar un resultado lo trae arriba. */
-function feed(s: Snapshot) {
-  return [
-    ...s.news.map(n => ({ id: n.id, at: n.created_at, text: n.body, own: true })),
-    ...s.matches.filter(isPlayed).map(m => ({ id: m.id, at: m.review_at ?? m.played_at ?? '', text: `${gameOf(s, m)?.name}: ${inDispute(m) ? reviewNote(s, m) : sentence(s, m)}${m.review === 'pending' ? ' (falta confirmar)' : ''}`, own: false })),
-  ].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
-}
-const Time = ({ at }: { at: string }) => <small className="mute">{new Date(at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</small>
-
 function Latest({ s, edit, go }: Props) {
-  const items = feed(s)
+  const items = activities(s)
   if (!items.length && !edit) return null
   return (
     <section className="card">
@@ -194,27 +185,5 @@ function Latest({ s, edit, go }: Props) {
       {items.slice(0, 3).map(n => <div className="line row" key={n.id}><Time at={n.at} /><span className="grow">{n.text}</span></div>)}
       {(items.length > 3 || edit) && <button className="link" onClick={() => go('novedades')}>{edit ? 'Ver todo y publicar' : 'Ver todo'}</button>}
     </section>
-  )
-}
-
-export function News({ s, edit, save }: Props) {
-  const [body, setBody] = useState('')
-  const [busy, once] = useOnce()
-  const items = feed(s)
-  const publish = (e: FormEvent) => {
-    e.preventDefault()
-    if (body.trim()) once(async () => { if (await save(() => run(supabase.from('news').insert({ tournament_id: s.tournament.id, body: body.trim() })), 'Publicado')) setBody('') })
-  }
-  return (
-    <>
-      {edit && <form className="line row" onSubmit={publish}><input aria-label="Actividad" maxLength={200} value={body} onChange={e => setBody(e.target.value)} placeholder="Ej: arranca el FIFA" /><button className="primary" disabled={busy}>Publicar</button></form>}
-      {!items.length && <p>Todavía no hay actividades.</p>}
-      {items.map(n => (
-        <div className="line row" key={n.id}>
-          <Time at={n.at} /><span className="grow">{n.text}</span>
-          {edit && n.own && <Confirm onConfirm={() => save(() => run(supabase.from('news').delete().eq('id', n.id)), 'Borrado')}>Borrar</Confirm>}
-        </div>
-      ))}
-    </>
   )
 }

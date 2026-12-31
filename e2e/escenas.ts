@@ -50,7 +50,7 @@ const PRACTICA = ['Mostrame', 'Siguiente', 'Siguiente', 'Boni', 'Guardar: Boni']
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
-const espera = { ...base, tournament: { ...tournament, opened_at: null, survey_size: 7 }, answered: [p[0]], news: [], players: players.map((x, i) => ({ ...x, linked: i % 3 !== 1 })) }
+const espera = { ...base, album: null, expenses: [], tournament: { ...tournament, opened_at: null, survey_size: 7 }, answered: [p[0]], news: [], players: players.map((x, i) => ({ ...x, linked: i % 3 !== 1 })) }
 const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, players }
 const invitado = { ...pocos, me: null, invited: p[5], players }
 const grupo = { ...base, me: null, group: { guess: p[2] }, players: players.map((x, i) => ({ ...x, linked: !i })) }
@@ -59,12 +59,13 @@ const code = '#i=0123456789abcdef0123456789abcdef'
 const idea = (n: number, name: string, by: number[], extra: object = {}) => ({ id: id(n), name, by: by.map(i => p[i]), declined: false, game: null, off: null, ...extra })
 const votos = {
   games: Object.fromEntries(games.slice(0, 5).map((g, i) => [g.id, Object.fromEntries(p.slice(0, 6 - i).map((x, j) => [x, (i + j) % 3 ? 'gusta' : 'no']))])),
-  ideas: [idea(71, 'Truco', [0, 1, 2, 5]), idea(72, 'Campeonato de penales con los ojos vendados', [2, 5]), idea(73, 'Pool', [3]), idea(74, 'Tejo', [4], { declined: true })],
+  ideas: [idea(71, 'Truco', [0, 1, 2, 5], { at: T(12), who: p[1] }), idea(72, 'Campeonato de penales con los ojos vendados', [2, 5], { at: T(13), who: p[2] }), idea(73, 'Pool', [3]), idea(74, 'Tejo', [4], { declined: true })],
 }
 
 export const escenas: Escena[] = [
   ...['hoy', 'partidos', 'tabla', 'galeria', 'cuentas', 'organizar', 'jugadores', 'juegos', 'cuestionario', 'invitar', 'cierre', 'nuevo', 'gasto', 'pago', 'reparto', 'perfil', 'novedades']
     .map((hash): Escena => ({ nombre: `organizador, faltan jugadores: ${hash}`, hash: '#' + hash, datos: pocos, quien: 'dueño' })),
+  { nombre: 'notificaciones: de un jugador', hash: '#novedades', datos: sorteado },
   { nombre: 'cuentas: de un jugador', hash: '#cuentas', datos: sorteado },
   { nombre: 'cuentas: sin gastos', hash: '#cuentas', datos: { ...sorteado, expenses: [] } },
   { nombre: 'cuentas: por anotar un pago', hash: '#cuentas', datos: sorteado, tocar: ['Ya le pagué'] },
@@ -131,6 +132,8 @@ export const escenas: Escena[] = [
   { nombre: 'espera: ya voté y falta activar los avisos', datos: espera, votos, avisos: 'default', navegador: true },
   { nombre: 'espera: un juego nuevo', datos: { ...listos, answers: { [p[0]]: { [games[0].id]: [] } } }, tocar: ['Cerrar'] },
   { nombre: 'cuestionario: un juego nuevo', datos: { ...listos, answers: { [p[0]]: Object.fromEntries(games.slice(0, 5).map(g => [g.id, []])) } } },
+  { nombre: 'notificaciones: en la espera', hash: '#novedades', datos: espera, votos },
+  { nombre: 'notificaciones: vacías', hash: '#novedades', datos: espera },
   { nombre: 'votar: por primera vez', hash: '#votar', datos: espera },
   { nombre: 'votar: con propuestas', hash: '#votar', datos: espera, votos },
   { nombre: 'votar: quien organiza', hash: '#votar', datos: espera, quien: 'dueño', votos },

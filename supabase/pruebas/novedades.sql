@@ -59,6 +59,11 @@ begin
   perform public.push_tick();
   x := pg_temp.salio(); assert x = 'Hay 2 juegos propuestos | Andá a votarlos. | votar | 0123', x;
 
+  -- La lista de la app dice quién y cuándo.
+  perform pg_temp.entra(1);
+  assert (select e ->> 'who' = pg_temp.id(1)::text and e ->> 'at' is not null from jsonb_array_elements(public.get_votes('novedades-abcdefghjkmn') -> 'ideas') e where e ->> 'name' = 'Truco'), 'quién y cuándo';
+  assert public.get_tournament('novedades-abcdefghjkmn') -> 'games' = '[]', 'sin juegos';
+
   -- Quien organiza suma un juego.
   perform pg_temp.entra(0); insert into public.games (id, tournament_id, name, team_size) values (g, t, 'Metegol', 2);
   x := pg_temp.salio(); assert x = 'Juego nuevo: Metegol | Andá a votarlo. | votar | 123', x;
