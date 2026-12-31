@@ -407,6 +407,81 @@ test('la cámara pregunta de qué es la foto, y el álbum la muestra en su momen
   await expect(sheet).toBeVisible()
 })
 
+test('se comenta al subir una foto y en la de otro, y le llega a la campanita de quien la subió', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const [yo, beto] = torneo.players.map(p => p.id), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, players, me: yo }, fotos = { photos: album.photos.map(p => ({ ...p, comments: [] as object[] })) }
+  const mandados: { p_id: string; p_photo: string; p_body: string }[] = []
+  let falla = false
+  await fakeBase(page, dato)
+  await page.route(/rpc\/get_album/, r => r.fulfill({ json: fotos, headers }))
+  await page.route(/rpc\/(add_photo|finish_photo|add_comment|delete_comment)|object\/fotos\//, r => {
+    const q = r.request(), url = q.url()
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': '*' } })
+    if (q.method() === 'GET') return r.fulfill({ path: 'public/app-64.png', headers })
+    if (falla) return r.fulfill({ status: 400, json: { code: 'P0001', message: 'Esa foto ya no está.' }, headers })
+    if (url.includes('/object/')) return r.fulfill({ json: { Key: 'x' }, headers })
+    const x = q.postDataJSON()
+    if (url.includes('add_photo')) fotos.photos.unshift({ ...album.photos[0], id: x.p_id, by: yo, game: null as never, match: null as never, comments: [] })
+    if (url.includes('add_comment')) { mandados.push(x); fotos.photos.find(p => p.id === x.p_photo)!.comments.push({ id: x.p_id, by: yo, text: x.p_body, at: '2026-12-31T18:00:00Z' }) }
+    if (url.includes('delete_comment')) for (const p of fotos.photos) p.comments = p.comments.filter(c => (c as { id: string }).id !== x.p_id)
+    dato.album += 'x'
+    return r.fulfill({ json: null, headers })
+  })
+  await page.goto(link + '#galeria')
+
+  // Una foto sola: la hoja ofrece comentarla. Varias, no.
+  await page.getByRole('navigation').getByRole('button', { name: 'Sumar una foto' }).click()
+  const add = page.getByRole('dialog', { name: 'Sumar una foto' })
+  await add.getByLabel('Elegir fotos').setInputFiles('public/app-64.png')
+  await expect(add.getByRole('heading', { name: '¿Le ponés un comentario?' })).toBeVisible()
+  await expect(add.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  await add.getByLabel('Tu comentario').fill('Llegamos')
+  await add.getByRole('button', { name: 'Enviar' }).click()
+  await expect(add).toHaveCount(0)
+  expect(mandados).toMatchObject([{ p_photo: fotos.photos[0].id, p_body: 'Llegamos' }])
+  await expect(page.getByRole('button', { name: /Foto de Ana.*1 comentario/ })).toBeVisible()
+  await page.getByRole('navigation').getByRole('button', { name: 'Sumar una foto' }).click()
+  await add.getByLabel('Elegir fotos').setInputFiles(['public/app-64.png', 'public/app-512.png'])
+  await expect(add).toHaveCount(0)
+
+  // En la de otro. Si falla no se pierde lo escrito, y las flechas del teclado no cambian de foto.
+  await page.getByRole('region', { name: 'Galería', exact: true }).getByRole('button', { name: /Foto de Beto/ }).click()
+  const viewer = page.getByRole('dialog', { name: 'Foto' }), campo = viewer.getByLabel('Tu comentario')
+  await viewer.getByRole('button', { name: 'Comentar' }).click()
+  await expect(viewer.getByText('Todavía nadie comentó.')).toBeVisible()
+  await campo.fill('¡Qué cara!')
+  falla = true
+  await campo.press('Enter')
+  await expect(page.getByText('Esa foto ya no está.')).toBeVisible()
+  await expect(campo).toHaveValue('¡Qué cara!')
+  await campo.press('ArrowLeft')
+  falla = false
+  await campo.press('Enter')
+  await expect(viewer.getByRole('listitem')).toHaveText(/Ana.*¡Qué cara!/)
+  await expect(campo).toHaveValue('')
+  // Girar el celular con los comentarios abiertos no cambia de foto.
+  const antes = page.viewportSize()!
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(viewer.getByText('¡Qué cara!')).toBeInViewport()
+  await page.setViewportSize(antes)
+  await page.keyboard.press('Escape')
+  await expect(viewer.getByRole('button', { name: '1 comentario' })).toBeVisible()
+  await expect(viewer.getByRole('img', { name: /Foto de Beto/ })).toBeInViewport()
+  await viewer.getByRole('button', { name: '1 comentario' }).click()
+  await viewer.getByRole('button', { name: 'Borrar' }).click()
+  await viewer.getByRole('button', { name: /Seguro/ }).click()
+  await expect(viewer.getByText('Todavía nadie comentó.')).toBeVisible()
+
+  // Contestan en una mía: va a la campanita y lleva a la foto.
+  const mia = fotos.photos.find(p => p.comments.length)!
+  mia.comments.push({ id: 'z', by: beto, text: 'Guarden asado', at: '2026-12-31T19:00:00Z' }); dato.album += 'y'
+  await page.goto(link + '?campana#novedades')
+  await page.getByRole('button', { name: /Beto comentó tu foto: Guarden asado/ }).click()
+  await expect(viewer.getByText('Guarden asado')).toBeVisible()
+})
+
 test.describe('en un celular', () => {
   test.use({ isMobile: true, hasTouch: true })
 

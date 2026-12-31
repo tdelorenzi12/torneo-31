@@ -4,7 +4,8 @@ import { isApple } from './install'
 import { shrink } from './photo'
 
 /** Una foto de la galería. Sin juego, es de la noche. */
-export type Shot = { id: string; by: string | null; game: string | null; match: string | null; at: string }
+export type Shot = { id: string; by: string | null; game: string | null; match: string | null; at: string; /** Del más viejo al más nuevo. */ comments?: Comment[] }
+export type Comment = { id: string; by: string | null; text: string; at: string }
 export type Album = { photos: Shot[] }
 
 const bucket = () => supabase.storage.from('fotos')
@@ -82,7 +83,7 @@ async function put(file: string, blob: Blob) {
 
 /** De qué es la foto: de un partido, de un juego en general o, sin nada, de la noche. */
 export type About = { match?: string; game?: string }
-async function send(tournament: string, about: About, file: File) {
+async function send(tournament: string, about: About, file: File): Promise<string> {
   const { full, thumb } = await shrink(file).catch(() => { throw new Notice('No pudimos abrir esa foto. Probá con otra.') })
   const id = crypto.randomUUID(), big = fileOf(tournament, id), small = fileOf(tournament, id, true)
   await stubborn(() => rpc('add_photo', { p_id: id, p_tournament: tournament, p_match: about.match ?? null, p_game: about.game ?? null }))
@@ -95,18 +96,21 @@ async function send(tournament: string, about: About, file: File) {
     throw e
   }
   await Promise.all([keep(big, full), keep(small, thumb)])
+  return id
 }
 
-/** Sube de a una. Si algo falla, cuenta cuántas llegaron. */
-export async function sendAll(tournament: string, about: About, files: File[], progress: (n: number) => void) {
+/** Sube de a una y devuelve cuáles son. Si algo falla, cuenta cuántas llegaron. */
+export async function sendAll(tournament: string, about: About, files: File[], progress: (n: number) => void): Promise<string[]> {
+  const ids: string[] = []
   for (const [i, file] of files.entries()) {
     progress(i + 1)
-    try { await send(tournament, about, file) }
+    try { ids.push(await send(tournament, about, file)) }
     catch (e) {
       if (!i) throw e
       throw new Notice(`${i === 1 ? 'Se sumó 1' : `Se sumaron ${i}`} de ${files.length}. ${e instanceof Notice ? e.message : 'Revisá la conexión y probá con las que faltan.'}`)
     }
   }
+  return ids
 }
 
 /** Junta las fotos enteras para guardarlas, de a tres. Las que este celular ya bajó no se piden de nuevo. */
@@ -147,3 +151,7 @@ export async function removeShot(tournament: string, id: string) {
   if (error) throw new Error(error.message)
   await rpc('delete_photo', { p_id: id })
 }
+
+/** El id lo pone quien llama, así un reintento no repite el comentario. */
+export const addComment = (id: string, photo: string, text: string) => stubborn(() => rpc('add_comment', { p_id: id, p_photo: photo, p_body: text }))
+export const removeComment = (id: string) => rpc('delete_comment', { p_id: id })
