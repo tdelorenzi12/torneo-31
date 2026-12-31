@@ -141,7 +141,7 @@ test('la campanita cuenta lo que falta leer, lleva a cada cosa y no se repite', 
   await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
   const [yo, beto, , dani] = torneo.players.map(p => p.id)
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
-  const dato = { ...torneo, me: yo, players, news: [] as object[], expenses: [], matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null } }
+  const dato = { ...torneo, me: yo, players, news: [] as object[], expenses: [], matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null, started_at: null as string | null } }
   const idea = { id: 'a', name: 'Pool', by: [beto], who: beto, at: '2026-12-30T22:00:00Z', declined: false, game: null, off: null }
   await fakeBase(page, dato)
   await page.route(/rpc\/get_votes/, r => r.fulfill({ json: { games: {}, ideas: [idea, { ...idea, id: 'b', name: 'Truco', by: [dani], who: dani, at: '2026-12-30T23:00:00Z' }, { ...idea, id: 'c', name: 'Tejo', by: [yo], who: yo }] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
@@ -159,10 +159,10 @@ test('la campanita cuenta lo que falta leer, lleva a cada cosa y no se repite', 
   await expect(page.locator('.notices .fresh')).toHaveCount(0)
 
   // Con el torneo empezado: un resultado, las dos fotos de la prueba y el arranque. Las propuestas ya no están.
-  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
+  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.tournament.started_at = '2026-12-31T13:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
   await page.goto(link + '?empezo')
-  await campana(3).click() // la otra foto es propia
-  await expect(page.locator('.notices .line')).toHaveText([/Beto subió una foto/, /FIFA: Ana le ganó a Beto 3 a 1/, /Arrancó el torneo/])
+  await campana(4).click() // la otra foto es propia
+  await expect(page.locator('.notices .line')).toHaveText([/Beto subió una foto/, /FIFA: Ana le ganó a Beto 3 a 1/, /Arrancó el torneo/, /Se abrió la app/])
   await page.locator('.notices .line', { hasText: 'FIFA: Ana' }).click()
   await expect(page.getByRole('dialog', { name: 'Partido' })).toBeVisible()
 })
@@ -591,7 +591,7 @@ test('quien organiza abre la app sin sortear, y después sortea y arranca con lo
   expect(dato.tournament.survey_size).toBe(7)
   await expect(page.getByText(/entre los 7\. Falta que respondan J6/)).toBeVisible()
   expect(sorteo).toEqual([])
-  await page.getByRole('button', { name: 'Sortear y arrancar' }).click()
+  await page.locator('.scroll').getByRole('button', { name: 'Sortear y arrancar' }).click()
   await page.getByRole('button', { name: /Seguro/ }).click()
   await expect.poll(() => sorteo.length).toBeGreaterThan(0)
   expect(dato.tournament.started_at).toBeTruthy()
