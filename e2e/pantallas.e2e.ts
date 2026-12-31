@@ -92,6 +92,51 @@ test('Actividades va primero y un resultado confirmado se anuncia una sola vez',
   await expect(page.locator('.result')).toHaveCount(0)
 })
 
+test('se anuncian los juegos propuestos, las fotos y los equipos, sin repetir ni contarle a cada uno lo suyo', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const [yo, beto, , dani] = torneo.players.map(p => p.id)
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const dato = { ...torneo, me: yo, players, matches: [] as object[], answered: [yo], album: null as string | null, tournament: { ...torneo.tournament, opened_at: null as string | null } }
+  const votos = { games: {}, ideas: [{ id: 'a', name: 'Pool', by: [beto], declined: false, game: null, off: null }] }
+  const fotos = { photos: [...album.photos] }
+  await fakeBase(page, dato)
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  await page.route(/rpc\/get_votes/, r => r.fulfill({ json: votos, headers }))
+  await page.route(/rpc\/get_album/, r => r.fulfill({ json: fotos, headers }))
+  const leer = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))), cartel = page.locator('.result')
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Ya va a comenzar' })).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(cartel).toHaveCount(0)
+
+  // En la sala de espera: la que propuso otro sí, la propia no.
+  votos.ideas.push({ ...votos.ideas[0], id: 'b', name: 'Truco', by: [dani] }, { ...votos.ideas[0], id: 'c', name: 'Tejo', by: [yo] })
+  await leer()
+  await expect(cartel).toHaveText('Dani propuso TrucoAndá a votarlo')
+  await expect(cartel).toHaveCount(0, { timeout: 9000 })
+
+  // Empezó: lo que ya estaba no se anuncia.
+  dato.tournament.opened_at = '2026-12-31T12:00:00Z'; dato.matches = torneo.matches; dato.album = '2 a'
+  await leer()
+  await page.getByRole('button', { name: '¡A jugar!' }).click()
+  await page.waitForTimeout(500)
+  await expect(cartel).toHaveCount(0)
+  fotos.photos = [{ ...album.photos[0], id: 'n1', by: beto }, { ...album.photos[0], id: 'n2', by: beto }, { ...album.photos[0], id: 'n3', by: yo }, ...album.photos]
+  dato.album = '5 b'
+  await leer()
+  await expect(cartel).toHaveText('Beto subió 2 fotosAndá a verlas')
+  await expect(cartel).toHaveCount(0, { timeout: 9000 })
+  dato.matches = torneo.matches.map((m, i) => i === 2 ? { ...m, teams_at: '2026-12-31T18:00:00Z' } : m)
+  await leer()
+  await expect(cartel).toHaveText('Arranca MetegolAna y Maximiliano Fernández vs. Beto y Dani')
+  // Otra foto enseguida espera su turno.
+  fotos.photos = [{ ...album.photos[0], id: 'n4', by: dani }, ...fotos.photos]; dato.album = '6 c'
+  await expect(cartel).toHaveCount(0, { timeout: 9000 })
+  await leer()
+  await page.waitForTimeout(800)
+  await expect(cartel).toHaveCount(0)
+})
+
 test('sin invitación solo se puede entrar con una cuenta', async ({ page }) => {
   await fromIcon(page)
   await fakeBase(page, null)

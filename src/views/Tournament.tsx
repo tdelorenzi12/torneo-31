@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useAlbum } from '../lib/album'
+import { useAlbum, type Album } from '../lib/album'
 import { SPLASH_MS } from '../lib/config'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
-import { announced, asksFor, isGuest, isPlayed } from '../lib/rules'
-import type { Match, Snapshot } from '../lib/types'
+import { asksFor, isGuest, isPlayed } from '../lib/rules'
+import type { Snapshot } from '../lib/types'
 import { Face, Medal, Photos } from './Face'
 import { AddPhoto, AlbumScreen, Gallery, MatchPhotos, PickPhotos, Viewer } from './Gallery'
 import { Icon } from './Icon'
@@ -15,13 +15,14 @@ import { Discount, ExpenseDetail, ExpenseForm, Money, PaymentForm } from './Mone
 import { layers, Pager, Screen, Sheet, slide, useRoute } from './Nav'
 import { Avisos, NewYear, offersPush } from './NewYear'
 import { NewGame, Organize, SECTIONS } from './Organize'
+import { Pops } from './Pops'
 import { DrawStory, Locked, opensAlone, Profile, Welcome } from './Story'
 import { Table } from './Table'
 import { News, Today } from './Today'
 import { Tour, tourSeen } from './Tour'
 import { Votes } from './Votes'
 import { Kickoff, notOpen, Waiting } from './Waiting'
-import { firstDraw, gameOf, indexOf, Notice, peopleOf, sentence, tint, type Props, type Save, type Undo } from './shared'
+import { firstDraw, indexOf, Notice, type Props, type Save, type Undo } from './shared'
 
 /** Adónde vuelve una pantalla a la que se entró directo con el link. */
 const parentOf = (over: string): string => layers(over)[1] ? layers(over)[0] || (over.startsWith('foto/') ? 'galeria' : 'hoy') : over.startsWith('album/') || over === 'elegir' ? 'galeria' : over.startsWith('elegir/') ? 'album/' + over.slice(7) : over === 'espera' ? 'comienzo' : over in SECTIONS ? 'organizar' : over.startsWith('partido/') || over === 'nuevo' ? 'partidos' : /^gasto\/.+\/cambiar$/.test(over) ? over.slice(0, -8) : /^(gasto|pago|reparto)(\/|$)/.test(over) ? 'cuentas' : 'hoy'
@@ -53,6 +54,7 @@ export function TournamentPage({ slug }: { slug: string }) {
     addEventListener('hashchange', opened)
     return () => removeEventListener('hashchange', opened)
   }, [])
+  const album = useAlbum(slug, s?.tournament.id ?? '', s?.album ?? '')
   const [msg, setMsg] = useState('')
   const [undo, setUndo] = useState<Undo | null>(null)
   const [touring, setTouring] = useState(false)
@@ -102,9 +104,9 @@ export function TournamentPage({ slug }: { slug: string }) {
   if (!s || (!ready && (!waited || notOpen(s)))) return <Splash offline={status === 'offline'} />
   return (
     <Photos value={s.players.map(p => photos[p.id])}>
-      <Shell s={s} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} touring={touring} setTouring={setTouring} />
+      <Shell s={s} album={album} edit={isOwner} email={email} ready={ready} invite={invite} save={save} undo={undo} offline={status === 'offline'} touring={touring} setTouring={setTouring} />
       <NewYear s={s} open={greet} onClose={() => setGreet(false)} />
-      {inside && <Results s={s} hold={!!msg || touring} />}
+      {inside && <Pops s={s} album={album} edit={isOwner} hold={!!msg || touring} />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Photos>
   )
@@ -129,37 +131,10 @@ function Splash({ offline, onSeen }: { offline: boolean; onSeen?: () => void }) 
   )
 }
 
-/** Anuncia a quien tiene la app abierta cada resultado que queda firme. Con la app cerrada, lo mismo llega como aviso al celular. */
-function Results({ s, hold }: { s: Snapshot; hold: boolean }) {
-  const before = useRef(s.matches)
-  const [queue, setQueue] = useState<Match[]>([])
-  useEffect(() => {
-    const fresh = announced(before.current, s.matches).filter(m => gameOf(s, m)?.enabled)
-    before.current = s.matches
-    // Al volver después de un rato puede haber muchos: se muestran los últimos y el resto queda en Actividades.
-    if (fresh.length) setQueue(q => [...q, ...fresh].slice(-3))
-  }, [s])
-  const m = queue[0]
-  useEffect(() => {
-    if (!m || hold) return
-    const t = setTimeout(() => setQueue(q => q.slice(1)), 6000)
-    return () => clearTimeout(t)
-  }, [m, hold])
-  if (!m || hold) return null
-  const g = gameOf(s, m), draw = m.score_a === m.score_b
-  return (
-    <div key={m.id + m.review_at} className={`result row ${tint(s, g)}`} role="status">
-      <span className="faces">{(draw ? peopleOf(m) : m.score_a! > m.score_b! ? m.side_a : m.side_b).slice(0, 2).map((id, i) => <Face key={id} index={indexOf(s, id)} size={peopleOf(m).length > 2 ? 44 : 52} crown={!draw && !i} />)}</span>
-      <span className="grow"><small>{g.name}</small><b className="name">{sentence(s, m)}</b></span>
-    </div>
-  )
-}
-
-function Shell({ s, edit, email, ready, invite, save, undo, offline, touring, setTouring }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; ready: boolean; invite: string; offline: boolean; touring: boolean; setTouring: (on: boolean) => void }) {
+function Shell({ s, album, edit, email, ready, invite, save, undo, offline, touring, setTouring }: Pick<Props, 'edit' | 'email' | 'save' | 'undo'> & { s: Snapshot; album: Album | null; ready: boolean; invite: string; offline: boolean; touring: boolean; setTouring: (on: boolean) => void }) {
   const { tab, over, go, back } = useRoute(parentOf)
   const mine = s.me && s.players.some(p => p.active && p.id === s.me) ? s.me : ''
   const props: Props = { s, edit, save, undo, go, back, mine, email }
-  const album = useAlbum(s.tournament.slug, s.tournament.id, s.album ?? '')
 
   // La entrada se abre sola una vez por visita; después, desde el botón de Hoy.
   const [entry, setEntry] = useState<'auto' | 'open' | 'again' | 'closed'>('auto')
@@ -174,10 +149,10 @@ function Shell({ s, edit, email, ready, invite, save, undo, offline, touring, se
   const [offer, setOffer] = useState(() => offersPush(slug))
   useEffect(() => { if (over === 'avisos' && installed() && pushState(slug) === 'activo') go('hoy') }, [])
 
-  // Tocar el aviso de un partido o de un pago con la app ya abierta.
+  // Tocar un aviso con la app ya abierta.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
-    const told = (e: MessageEvent) => { if (/^(partido\/|cuentas$)/.test(String(e.data?.go))) go(e.data.go) }
+    const told = (e: MessageEvent) => { if (/^(partido\/|(cuentas|votar|galeria|partidos|hoy)$)/.test(String(e.data?.go))) go(e.data.go) }
     navigator.serviceWorker.addEventListener('message', told)
     return () => navigator.serviceWorker.removeEventListener('message', told)
   }, [go])
