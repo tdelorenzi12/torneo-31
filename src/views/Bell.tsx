@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Album } from '../lib/album'
 import { run, supabase } from '../lib/db'
-import { inDispute, isPlayed } from '../lib/rules'
+import { inDispute, isPlayed, started } from '../lib/rules'
 import type { Ballot, Snapshot } from '../lib/types'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { openIdeas } from './Votes'
@@ -46,7 +46,7 @@ export function novelties(s: Snapshot, album: Album | null, ballot: Ballot | nul
     ...activities(s, edit), ...shots(s, album), ...comments(s, album),
     ...(t.opened_at ? [{ id: 'abrio', at: t.opened_at, icon: 'campana' as const, text: 'Se abrió la app', to: 'hoy', own: edit }] : []),
     ...(t.started_at ? [{ id: 'empezo', at: t.started_at, icon: 'copa' as const, text: '¡Arrancó el torneo!', to: 'partidos', own: edit }] : []),
-    ...s.matches.filter(m => m.teams_at && !isPlayed(m)).map(m => ({ id: m.id, at: m.teams_at!, icon: gameIcon(gameOf(s, m)), text: `Arranca ${gameOf(s, m).name}: ${versus(s, m)}`, to: 'partido/' + m.id })),
+    ...s.matches.filter(m => started(m) && !isPlayed(m)).map(m => ({ id: m.id, at: m.teams_at!, icon: gameIcon(gameOf(s, m)), text: `Arranca ${gameOf(s, m).name}: ${versus(s, m)}`, to: 'partido/' + m.id })),
     ...s.games.filter(g => g.enabled && g.created_at && Date.parse(g.created_at) > born).map(g => ({ id: g.id, at: g.created_at!, icon: gameIcon(g), text: `Juego nuevo: ${g.name}`, to: waiting ? 'votar' : 'partidos', own: edit })),
     ...(waiting && ballot ? openIdeas(ballot) : []).filter(i => i.at).map(i => {
       const who = i.who ?? (i.by.length === 1 ? i.by[0] : null)

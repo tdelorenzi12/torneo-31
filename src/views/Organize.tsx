@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { groupCode, invites, replacePending, rpc, run, supabase } from '../lib/db'
-import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed, WIN, notStarted } from '../lib/rules'
+import { inDispute, isPlayed, leagueRounds, needsRedraw, outcome, surveyState, unplayed, WIN, notStarted } from '../lib/rules'
 import type { Game, Idea, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
 import { Votes } from './Votes'
 import { notOpen } from './Waiting'
-import { Confirm, indexOf, isDrawn, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
+import { Confirm, indexOf, isDrawn, leagueOf, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, startTournament, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
 export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Abrir y arrancar', cierre: 'Cerrar el torneo' }
 
@@ -111,6 +111,8 @@ const RoundsPicker = ({ value, onPick, disabled }: { value: number; onPick: (n: 
   </div>
 )
 
+const League = ({ rounds }: { rounds: number }) => <p><b>Todas contra todas:</b> cada pareja juega una vez con cada una de las otras. Son {matches(rounds)} por persona, con la misma pareja toda la noche.</p>
+
 const matches = (n: number) => n === 1 ? '1 partido' : `${n} partidos`
 
 /** Cuántos partidos juega cada uno, igual para todos. Con el juego ya sorteado, primero cuenta qué cambia. */
@@ -145,13 +147,14 @@ function Rounds({ s, g, save }: { s: Snapshot; g: Game; save: Save }) {
 /** Alta de un juego en el momento: se crea y se sortea de una. */
 export function NewGame({ s, save, onDone, from }: { s: Snapshot; save: Save; onDone?: (id: string) => void; /** La propuesta que se está sumando. */ from?: Idea }) {
   const [name, setName] = useState(from?.name ?? '')
-  const [size, setSize] = useState<1 | 2>(1)
+  const [size, setSize] = useState<1 | 2>(() => s.games.some(g => g.enabled && leagueOf(s, g)) ? 2 : 1)
   const [rounds, setRounds] = useState(1)
   const [draws, setDraws] = useState(false)
   // Mientras no toque ninguno, el dibujo sigue al nombre.
   const [icon, setIcon] = useState<GameIcon | null>(null)
   const [busy, once] = useOnce()
   const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s) && (!notStarted(s) || s.matches.length > 0)
+  const league = size === 2 ? leagueRounds(active) : null
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
   const add = (e: FormEvent) => {
     e.preventDefault()
@@ -160,7 +163,7 @@ export function NewGame({ s, save, onDone, from }: { s: Snapshot; save: Save; on
     if (used.has(clean.toLowerCase())) return void save(async () => {}, 'Ese juego ya está')
     let id = ''
     once(async () => { if (await save(async () => {
-      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
+      const { data, error } = await supabase.from('games').insert({ tournament_id: s.tournament.id, name: clean, team_size: size, rounds: league ?? rounds, allow_draw: draws, icon, position: Math.max(-1, ...s.games.map(g => g.position)) + 1 }).select().single()
       if (error) throw error
       id = data.id
       if (from) await rpc('decide_idea', { p_idea: from.id, p_declined: false, p_game: id })
@@ -176,7 +179,7 @@ export function NewGame({ s, save, onDone, from }: { s: Snapshot; save: Save; on
         <button type="button" aria-pressed={size === 1} onClick={() => setSize(1)}>Uno contra uno</button>
         <button type="button" aria-pressed={size === 2} onClick={() => setSize(2)}>Parejas</button>
       </div>
-      <RoundsPicker value={rounds} onPick={setRounds} />
+      {league ? <League rounds={league} /> : <RoundsPicker value={rounds} onPick={setRounds} />}
       <label className="check"><input type="checkbox" checked={draws} onChange={e => setDraws(e.target.checked)} />Puede terminar empatado</label>
       <button className="primary" disabled={busy}>{enough ? 'Crear y sortear' : 'Crear juego'}</button>
     </form>
@@ -205,8 +208,8 @@ function Games({ s, save, go }: Props) {
           <details key={g.id} className={`game ${tint(s, g)}`}>
             <summary><Icon name={gameIcon(g)} size={30} /><span className="name grow">{g.name}</span><small>{!g.enabled ? 'No cuenta' : all.length ? `${done} de ${all.length}` : 'Sin sortear'}</small></summary>
             {closed ? null : !g.enabled ? <button onClick={() => set(g, { enabled: true })}>Volver a sumarlo</button> : <div className="stack">
-              {!all.length && <label>Formato<select value={g.team_size} onChange={e => set(g, { team_size: +e.target.value as 1 | 2 })}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
-              <Rounds key={g.rounds} s={s} g={g} save={save} />
+              {!all.length && <label>Formato<select value={g.team_size} onChange={e => { const team_size = +e.target.value as 1 | 2; set(g, { team_size, rounds: (team_size === 2 && leagueRounds(active)) || 1 }) }}><option value={1}>Uno contra uno</option><option value={2}>Parejas</option></select></label>}
+              {leagueOf(s, g) ? <League rounds={leagueOf(s, g)!} /> : <Rounds key={g.rounds} s={s} g={g} save={save} />}
               <div className="stack"><b>Dibujo</b><IconPicker value={gameIcon(g)} onPick={icon => set(g, { icon }, 'Dibujo cambiado')} /></div>
               <label className="check"><input type="checkbox" checked={g.allow_draw} onChange={e => set(g, { allow_draw: e.target.checked })} />Puede terminar empatado</label>
               {all.length > done && <Confirm onConfirm={() => save(() => redraw(s, [g], s.players), 'Sorteado')}>Sortear de nuevo lo pendiente</Confirm>}
@@ -231,7 +234,7 @@ function SurveyAdmin({ s, save, go }: Props) {
   }, 'Cuestionario abierto')
   return (
     <div className="stack">
-      <p>Cada uno elige con quién quiere jugar cada juego. Los partidos se sortean cuando arranques el torneo. En parejas, los equipos se sortean al momento de jugar cada partido.</p>
+      <p>Cada uno elige con quién quiere jugar cada juego. Los partidos se sortean cuando arranques el torneo. {s.games.some(g => g.enabled && leagueOf(s, g)) ? 'Las parejas se arman con lo que pidieron todos, sumando los juegos, y son las mismas toda la noche.' : 'En parejas, los equipos se sortean al momento de jugar cada partido.'}</p>
       {(state === 'joining' || state === 'open') && <>
         <label>¿Cuántos van a jugar?<input key={t.survey_size} type="number" min="2" max="30" inputMode="numeric" defaultValue={t.survey_size} onBlur={e => { const v = Math.min(30, Math.max(2, Math.round(+e.target.value || t.survey_size))); e.target.value = String(v); if (v !== t.survey_size) set({ survey_size: v }, 'Guardado') }} /></label>
         {state === 'joining' && <p>Hay {active.length} de {t.survey_size}. Si cargás los nombres que faltan en <button className="link" onClick={() => go('jugadores')}>Jugadores</button>, se abre ya mismo.</p>}
@@ -323,11 +326,11 @@ function Opening({ s, save, go }: Props) {
   const set = (f: object, done: string) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)), done)
   const back = <Confirm onConfirm={() => set({ opened_at: null, started_at: null }, 'Todos volvieron a la sala de espera')}>Volver a la sala de espera</Confirm>
   const open = async () => { if (await set({ opened_at: new Date().toISOString() }, '¡La app está abierta!')) go('hoy') }
-  // Termina el cuestionario con las respuestas que haya, y el primer teléfono que se entera sortea con quienes están.
+  // Termina el cuestionario con las respuestas que haya y sortea con quienes están.
   const start = async () => {
-    const now = new Date().toISOString()
-    if (await set({ started_at: now, ...(!s.matches.length && !t.survey_done_at && { survey_done_at: now }) }, '¡Arrancó el torneo!')) go('hoy')
+    if (await save(() => startTournament(s), '¡Arrancó el torneo!')) go('hoy')
   }
+  const [busy, once] = useOnce(), league = s.games.filter(g => g.enabled).map(g => leagueOf(s, g)).find(Boolean)
   // Vuelve todo a antes del sorteo. Lo que cada uno contestó queda.
   const clear = () => save(() => run(
     supabase.from('tournaments').update({ survey_done_at: null, tiebreak_winner: null }).eq('id', t.id),
@@ -348,8 +351,8 @@ function Opening({ s, save, go }: Props) {
         <button onClick={() => go('espera')}>Ver la sala de espera</button>
       </> : <>
         <p><b>La app está abierta para todos.</b> Nadie puede cargar resultados hasta que arranques.</p>
-        <p>{s.matches.length ? 'Al arrancar se ven los partidos ya sorteados' : `Al arrancar se sortean los partidos entre los ${active.length}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, les toca por sorteo` : ''}`}. Les llega otro aviso.</p>
-        <Confirm primary disabled={!!t.closed_at || played || active.length < 2} onConfirm={start}>Sortear y arrancar</Confirm>
+        <p>{s.matches.length ? 'Al arrancar se ven los partidos ya sorteados' : `Al arrancar se sortean ${league ? `${active.length / 2} parejas para toda la noche, y en cada juego de a dos juegan todas contra todas` : `los partidos entre los ${active.length}`}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, les toca por sorteo` : ''}`}. Les llega otro aviso.</p>
+        <Confirm primary disabled={!!t.closed_at || played || busy || active.length < 2} onConfirm={() => once(start)}>{busy ? 'Sorteando…' : 'Sortear y arrancar'}</Confirm>
       </>}
       {played && <p className="error">Primero borrá los partidos de prueba: si no, esos resultados cuentan.</p>}
       {s.matches.length > 0 && <div className="stack warn">

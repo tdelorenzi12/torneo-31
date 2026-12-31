@@ -147,6 +147,7 @@ h3 { font: 400 23px/1.05 var(--display); margin: 0; }
 .podium + .card { position: relative; }
 .rank { margin-bottom: 14px; } .rank li { display: flex; align-items: center; gap: 12px; padding: 8px 0; } .rank .pos { width: 32px; flex: none; font-size: 21px; text-align: center; } .rank b { font-size: 18px; } .rank small { color: var(--mute); }
 .rank .mine { background: #fff3c4; border-radius: 16px; margin: 0 -8px; padding: 8px; }
+.rank .duo-up { display: flex; flex-direction: column; flex: none; gap: 2px; }
 .bar { display: block; } .rank .bar { height: 10px; border-radius: 5px; background: var(--soft); margin-top: 4px; } .rank .bar span { display: block; height: 10px; border-radius: 5px; background: var(--bg); transition: width .5s; }
 .champion { position: relative; color: #fff; display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; font-weight: 800; font-size: 19px; } .champion h2 { font-size: 44px; margin: 10px 0 4px; text-align: center; max-width: 100%; }
 .tie { background: var(--sun); border-radius: 26px; padding: 18px; margin-bottom: 20px; text-align: center; } .tie h2 { font-size: 28px; } .tie label { text-align: left; } .tie input { background: #fff; } .tie button { box-shadow: 0 4px 0 #b38c00; } .tie .danger { background: var(--bad); }

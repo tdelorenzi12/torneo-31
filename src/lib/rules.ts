@@ -30,7 +30,8 @@ export type Row = {
 export type Outcome =
   | { kind: 'open'; undrawn: Game[]; pending: number; allPlayed: boolean }
   | { kind: 'tie'; players: Player[] }
-  | { kind: 'champion'; player: Player }
+  /** Con parejas fijas ganan los dos: `mate` es el compañero de `player`. */
+  | { kind: 'champion'; player: Player; mate?: Player }
 
 type Core = Pick<Snapshot, 'games' | 'players' | 'matches'>
 
@@ -39,6 +40,23 @@ function counted({ games, matches }: Core): Match[] {
   const on = new Set(games.filter(g => g.enabled).map(g => g.id))
   return matches.filter(m => on.has(m.game_id))
 }
+
+/** La marca de las parejas fijas, en `teams_at`: los equipos ya están y no salieron de un sorteo al jugar. Así la base deja cargar el resultado y nadie los vuelve a mezclar. */
+const FIXED = '1970-01-01T00:00:00.000Z'
+export const hasFixedTeams = (m: Pick<Match, 'teams_at'>) => !!m.teams_at && Date.parse(m.teams_at) === 0
+
+/** El compañero de toda la noche, si todos los partidos de esa persona son de parejas fijas y siempre con la misma. */
+export function mateOf(s: Core, id: string): Player | undefined {
+  const mine = counted(s).filter(m => peopleIn(m).includes(id)), of = (m: Match) => (m.side_a.includes(id) ? m.side_a : m.side_b).find(x => x !== id)
+  const mate = mine.length ? of(mine[0]) : undefined
+  return mate && mine.every(m => hasFixedTeams(m) && of(m) === mate) ? s.players.find(p => p.id === mate && p.active) : undefined
+}
+
+/** Las parejas de toda la noche, cada una una vez. Vacío si no se juega así. */
+export const teamsOf = (s: Core): [Player, Player][] => s.players.filter(p => p.active).flatMap(p => {
+  const mate = mateOf(s, p.id)
+  return mate && s.players.indexOf(p) < s.players.indexOf(mate) ? [[p, mate] as [Player, Player]] : []
+})
 
 /**
  * La tabla en orden. Con los mismos puntos va primero quien jugó menos (si el torneo se cerró antes de
@@ -90,11 +108,16 @@ export function standings(s: Core, closed = false, winner: string | null = null)
       return sum + { won: WIN, drawn: DRAW, lost: 0 }[resultFor(m, id)]
     }, 0)]
   }))
+  // Los compañeros de toda la noche suman igual: ganan juntos el desempate y van uno al lado del otro.
+  const mates = new Map(rows.map(r => [r.player.id, mateOf(s, r.player.id)]))
+  const won = (r: Row) => Number(!!winner && (r.player.id === winner || mates.get(r.player.id)?.id === winner))
+  const team = (r: Row) => [r.player.name, mates.get(r.player.id)?.name ?? ''].sort((x, y) => x.localeCompare(y, 'es')).join(' ')
   return rows.sort((a, b) =>
     level(a, b) ||
-    Number(b.player.id === winner) - Number(a.player.id === winner) ||
+    won(b) - won(a) ||
     effort(a, b) ||
     duels.get(b.player.id)! - duels.get(a.player.id)! ||
+    (mates.get(a.player.id) && mates.get(b.player.id) ? team(a).localeCompare(team(b), 'es') : 0) ||
     a.player.name.localeCompare(b.player.name, 'es'))
 }
 
@@ -114,12 +137,14 @@ export function outcome(s: Core, closed: boolean, tiebreakWinner: string | null)
   const pool = rows.some(r => r.eligible) ? rows.filter(r => r.eligible) : rows
   const best = Math.max(...pool.map(r => r.rate))
   const top = pool.filter(r => near(r.rate, best)).map(r => r.player)
-  if (top.length === 1) return { kind: 'champion', player: top[0] }
+  const crown = (player: Player): Outcome => { const mate = mateOf(s, player.id); return mate ? { kind: 'champion', player, mate } : { kind: 'champion', player } }
+  // Dos compañeros de toda la noche no empatan entre ellos: ganaron juntos.
+  if (top.length === 1 || (top.length === 2 && mateOf(s, top[0].id) === top[1])) return crown(top[0])
   const winner = top.find(p => p.id === tiebreakWinner)
-  return winner ? { kind: 'champion', player: winner } : { kind: 'tie', players: top }
+  return winner ? crown(winner) : { kind: 'tie', players: top }
 }
 
-export type NewMatch = Pick<Match, 'game_id' | 'side_a' | 'side_b' | 'position'>
+export type NewMatch = Pick<Match, 'game_id' | 'side_a' | 'side_b' | 'position' | 'teams_at'>
 
 function shuffle<T>(xs: T[], rnd: () => number): T[] {
   const a = [...xs]
@@ -190,13 +215,53 @@ export function drawPending(game: Game, players: Player[], played: Match[], rnd 
   return best
 }
 
+/** Cuántos partidos juega cada uno si cada pareja enfrenta una vez a todas las otras. Nulo si no se puede con esa cantidad. */
+export const leagueRounds = (n: number) => n >= 4 && n <= 14 && n % 2 === 0 ? n / 2 - 1 : null
+/** Ese juego es de parejas fijas, todas contra todas. */
+export const isLeague = (g: Pick<Game, 'team_size' | 'rounds'>, n: number) => g.team_size === 2 && g.rounds === leagueRounds(n)
+
+/** Las parejas de toda la noche: las que ya jugaron juntas siguen, y el resto, las que más se eligieron sumando todos los juegos. Lo igual va al azar. */
+function drawTeams(ids: string[], games: Game[], kept: Match[], answers: Answers, rnd: () => number): string[][] {
+  const together = (x: string, y: string) => kept.filter(m => hasFixedTeams(m) && [m.side_a, m.side_b].some(t => t.includes(x) && t.includes(y))).length
+  const worth = new Map<string, number>()
+  for (const x of ids) for (const y of ids) if (x !== y) worth.set(x + y, together(x, y) * 1e4 + games.reduce((sum, g) => sum + affinity(g, answers, x, y), 0))
+  let best: string[][] = [], top = -1
+  const visit = (rest: string[], out: string[][], sum: number) => {
+    if (!rest.length) { if (sum > top) { top = sum; best = out } return }
+    const [x, ...others] = rest
+    for (const y of others) visit(others.filter(z => z !== y), [...out, [x, y]], sum + worth.get(x + y)!)
+  }
+  if (ids.length <= 10) visit(shuffle(ids, rnd), [], 0)
+  else for (let i = 0; i < 5000; i++) { // con más gente son demasiadas combinaciones para probarlas todas
+    const xs = shuffle(ids, rnd), out = xs.flatMap((x, k) => k % 2 ? [] : [[x, xs[k + 1]]]), sum = out.reduce((n, [x, y]) => n + worth.get(x + y)!, 0)
+    if (sum > top) { top = sum; best = out }
+  }
+  return best
+}
+
+/** Los cruces que faltan entre esas parejas, uno por cada dos, ordenados por fechas: en cada fecha nadie repite. */
+function leagueMatches(game: Game, teams: string[][], played: Match[], rnd: () => number): NewMatch[] {
+  const key = (a: string[], b: string[]) => [[...a].sort().join(), [...b].sort().join()].sort().join(' ')
+  const done = new Set(played.map(m => key(m.side_a, m.side_b))), start = played.reduce((max, m) => Math.max(max, m.position + 1), 0)
+  let ring: (string[] | null)[] = shuffle(teams, rnd)
+  if (ring.length % 2) ring.push(null)
+  const days: [string[], string[]][][] = []
+  for (let d = 1, n = ring.length; d < n; d++) {
+    days.push(ring.slice(0, n / 2).flatMap((a, i) => { const b = ring[n - 1 - i]; return a && b ? [[a, b] as [string[], string[]]] : [] }))
+    ring = [ring[0], ring[n - 1], ...ring.slice(1, n - 1)]
+  }
+  return shuffle(days, rnd).flatMap(d => shuffle(d, rnd)).filter(([a, b]) => !done.has(key(a, b))).map(([side_a, side_b], i) => ({ game_id: game.id, side_a, side_b, position: start + i, teams_at: FIXED }))
+}
+
 /** Sortea varios juegos juntos, repartiendo entre todos los partidos de más. `kept` es lo que no se vuelve a sortear. */
 export function drawGames(games: Game[], players: Player[], kept: Match[], rnd = Math.random, answers: Answers = {}): NewMatch[] {
   const load = new Map<string, number>(), again = new Set(games.map(g => g.id))
   const add = (m: NewMatch) => [...m.side_a, ...m.side_b].forEach(id => load.set(id, (load.get(id) ?? 0) + 1))
   kept.filter(m => !again.has(m.game_id)).forEach(add)
+  const ids = players.filter(p => p.active).map(p => p.id), league = games.filter(g => isLeague(g, ids.length) && kept.every(m => m.game_id !== g.id || hasFixedTeams(m)))
+  const teams = league.length ? drawTeams(ids, league, kept, answers, rnd) : []
   return games.flatMap(g => {
-    const own = kept.filter(m => m.game_id === g.id), next = drawPending(g, players, own, rnd, answers, load) ?? []
+    const own = kept.filter(m => m.game_id === g.id), next = league.includes(g) ? leagueMatches(g, teams, own, rnd) : drawPending(g, players, own, rnd, answers, load) ?? []
     ;[...own, ...next].forEach(add)
     return next
   })
@@ -285,6 +350,9 @@ export function affinity(g: Game, answers: Answers, x: string, y: string): numbe
   return a + b + (a && b ? 2 : 0)
 }
 
+/** Están jugando: en parejas, sortear los equipos es empezar. Con parejas fijas no hay cómo saberlo hasta que cargan el resultado. */
+export const started = (m: Match) => m.side_a.length === 2 && !!m.teams_at && !hasFixedTeams(m)
+
 /** En parejas, si todavía falta sortear quién juega con quién. */
 export const needsTeams = (m: Match) => m.side_a.length === 2 && !m.teams_at && !isPlayed(m)
 
@@ -333,7 +401,7 @@ export function unplayed(s: Core): { game: Game; players: Player[] }[] {
 export function nextUp(s: Core): Match[] {
   const all = counted(s), done = new Set<string>(), begun = new Set<string>()
   const steps = [
-    ...all.filter(m => m.side_a.length === 2 && m.teams_at).map(m => ({ m, at: m.teams_at!, start: true })),
+    ...all.filter(started).map(m => ({ m, at: m.teams_at!, start: true })),
     ...all.filter(isPlayed).map(m => ({ m, at: m.played_at ?? '', start: false })),
   ].sort((a, b) => a.at.localeCompare(b.at) || Number(b.start) - Number(a.start) || a.m.position - b.m.position)
   const step = (keep: Match[]) => suggest({
@@ -431,9 +499,16 @@ export function resultFor(m: Match, playerId: string): 'won' | 'lost' | 'drawn' 
   return diff > 0 ? 'won' : diff < 0 ? 'lost' : 'drawn'
 }
 
-/** La tabla con el puesto de cada uno. Nadie comparte número, aunque tengan los mismos puntos. */
-export const ranking = (s: Core, closed = false, winner: string | null = null): (Row & { pos: number })[] =>
-  standings(s, closed, winner).map((r, i) => ({ ...r, pos: i + 1 }))
+/** La tabla con el puesto de cada uno. Nadie comparte número, aunque tengan los mismos puntos, salvo los compañeros de toda la noche. */
+export const ranking = (s: Core, closed = false, winner: string | null = null): (Row & { pos: number; mate?: Player })[] => {
+  let pos = 0, last: Player | undefined
+  return standings(s, closed, winner).map(r => {
+    const mate = mateOf(s, r.player.id)
+    if (!mate || last !== mate) pos++
+    last = r.player
+    return { ...r, pos, mate }
+  })
+}
 
 /** Lee un monto como se escribe acá: 15.000 son quince mil y la coma separa centavos. Null si no se entiende. */
 export function parseAmount(text: string): number | null {
@@ -453,17 +528,19 @@ function deal(amount: number, weights: [string, number][], turn: number): Record
 }
 
 /** Cuánto le toca a cada uno de un gasto. Siempre suma justo el total.
- * Cuando hay campeón, en lo que se divide en partes iguales paga `discount`% menos y esa diferencia la ponen los demás de ese gasto. */
-export function owed(x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>, champion = '', discount = 0): Record<string, number> {
+ * Cuando hay campeón, en lo que se divide en partes iguales paga `discount`% menos y esa diferencia la ponen los demás de ese gasto.
+ * Si ganó una pareja, pagan menos los dos. */
+export function owed(x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>, champion: string | string[] = '', discount = 0): Record<string, number> {
   const entries = Object.entries(x.shares).map(([id, w]): [string, number] => [id, Number(w)]).sort(([a], [b]) => (a < b ? -1 : 1)), n = entries.length
   if (x.kind === 'exact' || x.kind === 'payment') return Object.fromEntries(entries)
-  const off = x.kind === 'equal' && n > 1 && champion in x.shares ? discount : 0
+  const winners = [champion].flat().filter(id => id in x.shares), k = winners.length
+  const off = x.kind === 'equal' && k && n > k ? discount : 0
   const turn = [...x.id].reduce((sum, c) => sum + c.charCodeAt(0), 0)
-  return deal(Number(x.amount), off ? entries.map(([id]) => [id, id === champion ? (100 - off) * (n - 1) : 100 * (n - 1) + off]) : entries, turn)
+  return deal(Number(x.amount), off ? entries.map(([id]) => [id, winners.includes(id) ? (100 - off) * (n - k) : 100 * (n - k) + off * k]) : entries, turn)
 }
 
 /** Lo que puso menos lo que le toca a cada uno: positivo le deben, negativo debe. La suma da siempre cero. */
-export function balances(s: Pick<Snapshot, 'expenses' | 'players'>, champion = '', discount = 0): Record<string, number> {
+export function balances(s: Pick<Snapshot, 'expenses' | 'players'>, champion: string | string[] = '', discount = 0): Record<string, number> {
   const net: Record<string, number> = Object.fromEntries(s.players.map(p => [p.id, 0]))
   for (const x of s.expenses) {
     net[x.paid_by] = (net[x.paid_by] ?? 0) + Number(x.amount)

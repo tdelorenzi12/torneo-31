@@ -49,7 +49,7 @@ export function Tour({ s, mine, go, away, done }: Pick<Props, 's' | 'mine' | 'go
         {drawn && <button className="primary" onClick={() => { remember(KEY(s), '1'); go('grupos') }}>Ver quién juega con quién</button>}
         <button className={drawn ? 'link' : 'primary'} onClick={() => slide('next', finish)}>Ir al Inicio</button>
       </>}>
-        <p>{drawn ? 'Ya salieron los partidos. Fijate contra quién te toca.' : notStarted(s) ? 'Los partidos se sortean cuando arranque el torneo. Los vas a ver en el Inicio.' : 'Apenas salgan los partidos, los vas a ver en el Inicio.'}</p>
+        <p>{drawn ? 'Ya salieron los partidos. Fijate con quién y contra quién jugás.' : notStarted(s) ? 'Los partidos se sortean cuando arranque el torneo. Los vas a ver en el Inicio.' : 'Apenas salgan los partidos, los vas a ver en el Inicio.'}</p>
         <div className="hello"><Face index={indexOf(s, mine)} size={190} /></div>
         <p className="small">Para volver a ver este recorrido, entrá en Mi cuenta: es tu cara, arriba a la derecha.</p>
       </Page></div>
