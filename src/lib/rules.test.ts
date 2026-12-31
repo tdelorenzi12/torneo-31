@@ -498,9 +498,12 @@ describe('juegos que se suman después del cuestionario', () => {
     expect(newGames(s, 'p0').map(g => g.id)).toEqual(['jueguitos'])
     expect(newGames({ ...s, games: [...GAMES.slice(0, 4), { ...GAMES[4], enabled: false }] }, 'p0')).toEqual([])
   })
+  it('con la app abierta y sin arrancar todavía se pregunta', () => {
+    expect(newGames({ ...s, tournament: { ...t, opened_at: 'x', started_at: null } }, 'p0').map(g => g.id)).toEqual(['jueguitos'])
+  })
   it('a quien no contestó, o con el torneo empezado o sorteado, no le falta nada nuevo', () => {
     expect(newGames(s, 'p1')).toEqual([])
-    expect(newGames({ ...s, tournament: { ...t, opened_at: 'x' } }, 'p0')).toEqual([])
+    expect(newGames({ ...s, tournament: { ...t, opened_at: 'x', started_at: 'x' } }, 'p0')).toEqual([])
     expect(newGames({ ...s, drawn: true }, 'p0')).toEqual([])
   })
 })

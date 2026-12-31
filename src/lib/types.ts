@@ -6,6 +6,8 @@ export type Tournament = {
   survey_size: number; survey_done_at: string | null
   /** Cuándo lo abrió quien organiza. Nulo: los demás están en la sala de espera. */
   opened_at?: string | null
+  /** Cuándo dio la orden de arrancar. Nulo: ya se puede usar la app, pero no hay partidos ni resultados. */
+  started_at?: string | null
 }
 export type Game = {
   id: string; name: string; team_size: 1 | 2; allow_draw: boolean

@@ -4,7 +4,7 @@ import { SPLASH_MS } from '../lib/config'
 import { useTournament } from '../lib/db'
 import { installed, needsInstall, rememberTournament, stayInBrowser } from '../lib/install'
 import { keepPush, pushState } from '../lib/push'
-import { asksFor, isGuest, isPlayed } from '../lib/rules'
+import { asksFor, isGuest, isPlayed, notStarted } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Bell, Notices, novelties, useUnread } from './Bell'
 import { Face, Medal, Photos } from './Face'
@@ -73,9 +73,9 @@ export function TournamentPage({ slug }: { slug: string }) {
     return () => navigator.serviceWorker.removeEventListener('message', told)
   }, [slug])
 
-  // Cuando respondieron todos y el torneo ya empezó, el primer teléfono de un jugador que se entera sortea los partidos.
+  // Cuando respondieron todos y quien organiza dio la orden de arrancar, el primer teléfono de un jugador que se entera sortea los partidos.
   const drawing = useRef('')
-  const due = s && s.me && s.tournament.survey_done_at && !s.tournament.closed_at && !notOpen(s) && !s.matches.length ? s.tournament.survey_done_at : ''
+  const due = s && s.me && s.tournament.survey_done_at && !s.tournament.closed_at && !notStarted(s) && !s.matches.length ? s.tournament.survey_done_at : ''
   useEffect(() => {
     if (!s || !due || drawing.current === due) return
     drawing.current = due
@@ -163,7 +163,7 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
   // Si alguien espera una respuesta, la hoja se abre sola, una vez por pedido y sin tapar otra cosa abierta. Después queda en Hoy.
   const shown = useRef(new Set<string>())
   const ask = s.tournament.closed_at ? undefined : asksFor(s, mine, edit)[0], asked = ask ? ask.id + ask.review_at : ''
-  // El recorrido sale solo la primera vez que se entra con el torneo empezado, sin tapar otra cosa. Hasta que termina no se abre nada más.
+  // El recorrido sale solo la primera vez que se entra con la app abierta, sin tapar otra cosa. Hasta que termina no se abre nada más.
   const calm = !(offer && !isGuest(s)) && !over && !alone && (entry === 'auto' || entry === 'closed')
   const tour = touring || (calm && ready && !!mine && !notOpen(s) && !s.tournament.closed_at && !tourSeen(s)), free = calm && !tour
   useEffect(() => { if (tour) setTouring(true) }, [tour, setTouring])
@@ -175,7 +175,7 @@ function Shell({ s, album, edit, email, ready, invite, save, undo, offline, tour
     go('partido/' + ask.id)
   }, [asked, free, go])
 
-  // Estaba en la sala de espera y el torneo empezó. Si nunca vio el recorrido, lo saluda el recorrido.
+  // Estaba en la sala de espera y se abrió la app. Si nunca vio el recorrido, lo saluda el recorrido.
   const waiting = !edit && !isGuest(s) && notOpen(s)
   const [kickoff, setKickoff] = useState(false)
   const waited = useRef(false)

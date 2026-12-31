@@ -25,7 +25,7 @@ begin
   perform pg_temp.soy_c(1);
   assert pg_temp.guarda(20, 'Hielo', 100, 1, 'equal', pg_temp.entre(1, 2)) = 'El torneo todavía no empezó.', 'antes de empezar, no';
   perform pg_temp.soy_c(0);
-  update public.tournaments set opened_at = now() where id = t;
+  update public.tournaments set opened_at = now(), started_at = now() where id = t;
 
   perform pg_temp.soy_c(5);
   assert pg_temp.guarda(20, 'Hielo', 100, 1, 'equal', pg_temp.entre(1, 2)) like 'No sos parte%', 'uno de afuera, no';

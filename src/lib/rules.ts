@@ -296,10 +296,13 @@ export function surveyState(s: Pick<Snapshot, 'tournament' | 'players' | 'matche
   return s.players.filter(p => p.active).length < t.survey_size ? 'joining' : 'open'
 }
 
+/** Todavía no arrancó: no se sortea ni se cargan resultados, aunque la app ya esté abierta. Lo mismo decide la base. */
+export const notStarted = (s: Pick<Snapshot, 'tournament'>) => s.tournament.opened_at === null || s.tournament.started_at === null
+
 /** Juegos que se sumaron después de que esa persona contestó: le falta decir con quién. Lo que le da igual queda guardado vacío. */
 export function newGames(s: Pick<Snapshot, 'tournament' | 'matches' | 'games' | 'answered' | 'answers' | 'drawn'>, id: string): Game[] {
   const said = s.answers[id], t = s.tournament
-  if (!said || !s.answered.includes(id) || t.opened_at || t.closed_at || s.matches.length || s.drawn) return []
+  if (!said || !s.answered.includes(id) || !notStarted(s) || t.closed_at || s.matches.length || s.drawn) return []
   return s.games.filter(g => g.enabled && !(g.id in said))
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { groupCode, invites, replacePending, rpc, run, supabase } from '../lib/db'
-import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed, WIN } from '../lib/rules'
+import { inDispute, isPlayed, needsRedraw, outcome, surveyState, unplayed, WIN, notStarted } from '../lib/rules'
 import type { Game, Idea, Player, Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { GAME_ICONS, gameIcon, Icon, type GameIcon } from './Icon'
@@ -8,7 +8,7 @@ import { Votes } from './Votes'
 import { notOpen } from './Waiting'
 import { Confirm, indexOf, isDrawn, names, Notice, planRounds, publicLink, redraw, ROUNDS, setActive, Share, surveyPending, tint, useOnce, type Props, type Save } from './shared'
 
-export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Comenzar el torneo', cierre: 'Cerrar el torneo' }
+export const SECTIONS: Record<string, string> = { jugadores: 'Jugadores', juegos: 'Juegos', votar: 'Votos y propuestas', cuestionario: 'Cuestionario', invitar: 'Invitar', comienzo: 'Abrir y arrancar', cierre: 'Cerrar el torneo' }
 
 /** Todo lo del organizador, una cosa por pantalla. */
 export function Organize({ section, ...props }: Props & { section: string }) {
@@ -23,10 +23,10 @@ export function Organize({ section, ...props }: Props & { section: string }) {
   const notes: Record<string, string> = {
     jugadores: active ? `${active} en juego` : 'Todavía no cargaste a nadie',
     juegos: games.length ? games.map(g => g.name).join(', ') : 'Agregá el primero',
-    votar: notOpen(s) ? 'Qué quiere jugar cada uno' : 'Lo que votaron antes de empezar',
+    votar: notOpen(s) ? 'Qué quiere jugar cada uno' : 'Lo que votaron antes de abrir',
     cuestionario: { joining: `Se abre cuando sean ${t.survey_size}`, open: `Respondieron ${s.players.filter(p => p.active && s.answered.includes(p.id)).length} de ${active}`, done: 'Respondieron todos', off: 'No se usa' }[surveyState(s)],
     invitar: s.players.some(p => p.active && !p.linked) ? `Faltan entrar ${s.players.filter(p => p.active && !p.linked).length}` : 'Ya entraron todos',
-    comienzo: notOpen(s) ? 'Los demás están en la sala de espera' : 'Ya empezó',
+    comienzo: notOpen(s) ? 'Los demás están en la sala de espera' : notStarted(s) ? 'La app está abierta. Falta sortear' : 'Ya empezó',
     cierre: t.closed_at ? 'Está cerrado' : 'Cuando quieras coronar al campeón',
   }
   return (
@@ -151,7 +151,7 @@ export function NewGame({ s, save, onDone, from }: { s: Snapshot; save: Save; on
   // Mientras no toque ninguno, el dibujo sigue al nombre.
   const [icon, setIcon] = useState<GameIcon | null>(null)
   const [busy, once] = useOnce()
-  const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s) && (!notOpen(s) || s.matches.length > 0)
+  const active = s.players.filter(p => p.active).length, enough = active >= size * 2 && !surveyPending(s) && (!notStarted(s) || s.matches.length > 0)
   const used = new Set(s.games.map(g => g.name.toLowerCase()))
   const add = (e: FormEvent) => {
     e.preventDefault()
@@ -197,7 +197,7 @@ function Games({ s, save, go }: Props) {
         : adding ? <><NewGame s={s} save={save} onDone={() => setAdding(false)} /><button className="link" onClick={() => setAdding(false)}>Cancelar</button></>
         : <button className="primary wide" onClick={() => setAdding(true)}>+ Agregar un juego</button>}
       {!closed && !adding && surveyPending(s) && <p>Los partidos se sortean cuando todos respondan el <button className="link" onClick={() => go('cuestionario')}>cuestionario</button>.</p>}
-      {!closed && !adding && active >= 2 && undrawn.length > 0 && !surveyPending(s) && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
+      {!closed && !adding && active >= 2 && undrawn.length > 0 && !surveyPending(s) && !(notStarted(s) && !notOpen(s) && !s.matches.length) && <button className="wide" onClick={() => save(() => redraw(s, undrawn, s.players), 'Sorteado')}>Sortear los que faltan ({undrawn.length})</button>}
       {!closed && !adding && !undrawn.length && s.matches.length > 0 && !s.matches.some(isPlayed) && <button className="wide" onClick={() => go('invitar')}>Todo sorteado: invitar a los demás</button>}
       {s.games.map(g => {
         const all = s.matches.filter(m => m.game_id === g.id), done = all.filter(isPlayed).length
@@ -231,12 +231,12 @@ function SurveyAdmin({ s, save, go }: Props) {
   }, 'Cuestionario abierto')
   return (
     <div className="stack">
-      <p>Cada uno elige con quién quiere jugar cada juego. Cuando responden todos, la app sortea los partidos sola. En parejas, los equipos se sortean al momento de jugar cada partido.</p>
+      <p>Cada uno elige con quién quiere jugar cada juego. Los partidos se sortean cuando arranques el torneo. En parejas, los equipos se sortean al momento de jugar cada partido.</p>
       {(state === 'joining' || state === 'open') && <>
         <label>¿Cuántos van a jugar?<input key={t.survey_size} type="number" min="2" max="30" inputMode="numeric" defaultValue={t.survey_size} onBlur={e => { const v = Math.min(30, Math.max(2, Math.round(+e.target.value || t.survey_size))); e.target.value = String(v); if (v !== t.survey_size) set({ survey_size: v }, 'Guardado') }} /></label>
         {state === 'joining' && <p>Hay {active.length} de {t.survey_size}. Si cargás los nombres que faltan en <button className="link" onClick={() => go('jugadores')}>Jugadores</button>, se abre ya mismo.</p>}
         {active.map(p => <div className="line row" key={p.id}><Face index={indexOf(s, p.id)} size={36} /><span className="grow">{p.name}</span><small>{s.answered.includes(p.id) ? 'Respondió' : p.linked ? 'Falta que responda' : 'Falta que entre'}</small></div>)}
-        {s.answered.length > 0 && <Confirm onConfirm={() => set({ survey_done_at: new Date().toISOString() }, '¡Listo!')}>Sortear con las respuestas que hay</Confirm>}
+        {s.answered.length > 0 && <Confirm onConfirm={() => set({ survey_done_at: new Date().toISOString() }, '¡Listo!')}>{notStarted(s) ? 'Cerrarlo con las respuestas que hay' : 'Sortear con las respuestas que hay'}</Confirm>}
       </>}
       {state === 'done' && <button className="primary" onClick={() => go('grupos')}>Ver quién juega con quién</button>}
       {(state === 'done' || state === 'off') && !t.closed_at && (played ? <p>Ya hay resultados cargados, así que no se puede volver a abrir.</p>
@@ -317,41 +317,51 @@ function Invite(props: Props) {
   )
 }
 
-/** La orden de comenzar. Hasta que la da, los demás solo se hacen la cuenta y contestan el cuestionario. */
+/** Las dos órdenes, en dos momentos: abrir la app para todos y, cuando se empieza a jugar, sortear y arrancar. */
 function Opening({ s, save, go }: Props) {
-  const t = s.tournament, active = s.players.filter(p => p.active), played = s.matches.some(isPlayed)
-  const back = () => save(() => run(supabase.from('tournaments').update({ opened_at: null }).eq('id', t.id)), 'Todos volvieron a la sala de espera')
+  const t = s.tournament, active = s.players.filter(p => p.active), played = s.matches.some(isPlayed), waiting = notOpen(s)
+  const set = (f: object, done: string) => save(() => run(supabase.from('tournaments').update(f).eq('id', t.id)), done)
+  const back = <Confirm onConfirm={() => set({ opened_at: null, started_at: null }, 'Todos volvieron a la sala de espera')}>Volver a la sala de espera</Confirm>
+  const open = async () => { if (await set({ opened_at: new Date().toISOString() }, '¡La app está abierta!')) go('hoy') }
   // Termina el cuestionario con las respuestas que haya, y el primer teléfono que se entera sortea con quienes están.
   const start = async () => {
     const now = new Date().toISOString()
-    if (await save(() => run(supabase.from('tournaments').update({ opened_at: now, ...(!s.matches.length && !t.survey_done_at && { survey_done_at: now }) }).eq('id', t.id)), '¡Arrancó el torneo!')) go('hoy')
+    if (await set({ started_at: now, ...(!s.matches.length && !t.survey_done_at && { survey_done_at: now }) }, '¡Arrancó el torneo!')) go('hoy')
   }
   // Vuelve todo a antes del sorteo. Lo que cada uno contestó queda.
   const clear = () => save(() => run(
     supabase.from('tournaments').update({ survey_done_at: null, tiebreak_winner: null }).eq('id', t.id),
     supabase.from('matches').delete().eq('tournament_id', t.id)), 'Partidos de prueba borrados')
-  if (!notOpen(s)) return (
+  if (!notStarted(s)) return (
     <div className="stack">
       <p>El torneo ya empezó y todos pueden usar la app.</p>
-      {!t.closed_at && (played ? <p>Ya hay resultados cargados, así que no se puede volver a la sala de espera.</p> : <Confirm onConfirm={back}>Volver a la sala de espera</Confirm>)}
+      {!t.closed_at && (played ? <p>Ya hay resultados cargados, así que no se puede volver a la sala de espera.</p> : back)}
     </div>
   )
   const slow = active.filter(p => !s.answered.includes(p.id)), gone = s.players.filter(p => !p.active)
   return (
     <div className="stack">
-      <p>Los demás ya pueden instalar la app, hacerse la cuenta, elegir con quién jugar y votar los juegos. Mientras tanto quedan en la sala de espera, sin ver ni tocar nada más.</p>
-      <button onClick={() => go('espera')}>Ver la sala de espera</button>
+      {waiting ? <>
+        <p><b>Primero abrís la app.</b> Entran todos y les llega un aviso a quienes los activaron. Todavía no hay partidos ni se cargan resultados.</p>
+        <p>Al abrirla termina la votación de juegos. Podés seguir sumando juegos y sacar a quien no venga.</p>
+        <Confirm primary disabled={!!t.closed_at || played || active.length < 2} onConfirm={open}>Abrir la app</Confirm>
+        <button onClick={() => go('espera')}>Ver la sala de espera</button>
+      </> : <>
+        <p><b>La app está abierta para todos.</b> Nadie puede cargar resultados hasta que arranques.</p>
+        <p>{s.matches.length ? 'Al arrancar se ven los partidos ya sorteados' : `Al arrancar se sortean los partidos entre los ${active.length}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, les toca por sorteo` : ''}`}. Les llega otro aviso.</p>
+        <Confirm primary disabled={!!t.closed_at || played || active.length < 2} onConfirm={start}>Sortear y arrancar</Confirm>
+      </>}
+      {played && <p className="error">Primero borrá los partidos de prueba: si no, esos resultados cuentan.</p>}
       {s.matches.length > 0 && <div className="stack warn">
         <p><b>Hay {s.matches.length} partidos ya sorteados{played && ', con resultados'}.</b> Mientras estén, nadie puede contestar el cuestionario. Los demás no los ven.</p>
         <Confirm onConfirm={clear}>Borrar los partidos de prueba</Confirm>
       </div>}
+      <h2>¿Quiénes juegan?</h2>
       {active.map(p => <div className="line row item" key={p.id}><Face index={indexOf(s, p.id)} size={36} /><span className="grow">{p.name}<small className="mute under">{!p.linked ? 'Falta que entre' : slow.includes(p) ? 'Falta que responda' : 'Listo'}</small></span>
         {active.length > 2 && <Confirm onConfirm={() => save(() => setActive(s, p, false), `${p.name} no juega`)}>No viene</Confirm>}</div>)}
       {gone.map(p => <div className="line row item" key={p.id}><Face index={indexOf(s, p.id)} size={36} mood="sad" /><span className="grow">{p.name}<small className="mute under">No viene</small></span><button onClick={() => save(() => setActive(s, p, true), `${p.name} juega`)}>Al final viene</button></div>)}
       {active.some(p => !p.linked) && <button onClick={() => go('invitar')}>Mandar las invitaciones</button>}
-      <p>{s.matches.length ? '' : `Al comenzar se sortean los partidos entre los ${active.length}${slow.length ? `. Falta que respondan ${names(slow.map(p => p.name))}: si no llegan, les toca por sorteo` : ''}. `}Se abre la app para todos y les llega un aviso a quienes los activaron.</p>
-      {played && <p className="error">Para comenzar, primero borrá los partidos de prueba: si no, esos resultados cuentan.</p>}
-      <Confirm primary disabled={!!t.closed_at || played || active.length < 2} onConfirm={start}>Comenzar el torneo</Confirm>
+      {!waiting && !t.closed_at && back}
     </div>
   )
 }

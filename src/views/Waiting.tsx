@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/db'
 import { pushState } from '../lib/push'
-import { newGames } from '../lib/rules'
+import { newGames, notStarted } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { Icon } from './Icon'
@@ -9,7 +9,7 @@ import { Boni, Confetti, missingStep, Page, when } from './Story'
 import { hasVoted, useBallot, votable } from './Votes'
 import { activeOf, indexOf, type Props } from './shared'
 
-/** Todavía no empezó: quien no organiza ve la sala de espera. Lo mismo decide la base (`can_play`). */
+/** Todavía no se abrió la app: quien no organiza ve la sala de espera. Lo mismo decide la base (`can_play`). */
 export const notOpen = (s: Snapshot) => s.tournament.opened_at === null
 
 
@@ -51,8 +51,8 @@ export function Waiting(props: Pick<Props, 's' | 'mine' | 'email' | 'go' | 'back
 
 /** Lo ve quien estaba esperando, en el momento en que se abre. */
 export const Kickoff = ({ s, done }: { s: Snapshot; done: () => void }) => (
-  <Page color="tint-4" title="¡Arrancó el torneo!" foot={<button className="primary" onClick={done}>¡A jugar!</button>}>
+  <Page color="tint-4" title={notStarted(s) ? '¡Se abrió la app!' : '¡Arrancó el torneo!'} foot={<button className="primary" onClick={done}>{notStarted(s) ? 'Entrar' : '¡A jugar!'}</button>}>
     <div className="hello"><Confetti /><Face index={indexOf(s, s.me ?? '')} size={190} /></div>
-    <p>Se terminó la espera. Entrá y fijate contra quién te toca.</p>
+    <p>{notStarted(s) ? 'Ya podés usarla. Los partidos se sortean más tarde, cuando arranque el torneo.' : 'Se terminó la espera. Entrá y fijate contra quién te toca.'}</p>
   </Page>
 )

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { notStarted } from '../lib/rules'
 import type { Snapshot } from '../lib/types'
 import { Face, Medal } from './Face'
 import { slide } from './Nav'
@@ -31,7 +32,7 @@ export function Tour({ s, mine, go, away, done }: Pick<Props, 's' | 'mine' | 'go
     const [big, rest] = titleOf(s.tournament.name)
     return (
       <div className="story cover tour">
-        <div className="story-body"><p className="day">¡Arrancó!</p><h1>{rest ? <><span className="tight">{big}</span> <small>{rest}</small></> : big}</h1></div>
+        <div className="story-body"><p className="day">{notStarted(s) ? '¡Ya está abierta!' : '¡Arrancó!'}</p><h1>{rest ? <><span className="tight">{big}</span> <small>{rest}</small></> : big}</h1></div>
         <div className="story-foot">
           <Boni />
           <p>{nameOf(s, mine)}, te damos la bienvenida. ¿Te mostramos la app en un minuto?</p>
@@ -48,7 +49,7 @@ export function Tour({ s, mine, go, away, done }: Pick<Props, 's' | 'mine' | 'go
         {drawn && <button className="primary" onClick={() => { remember(KEY(s), '1'); go('grupos') }}>Ver quién juega con quién</button>}
         <button className={drawn ? 'link' : 'primary'} onClick={() => slide('next', finish)}>Ir al Inicio</button>
       </>}>
-        <p>{drawn ? 'Ya salieron los partidos. Fijate contra quién te toca.' : 'Apenas salgan los partidos, los vas a ver en el Inicio.'}</p>
+        <p>{drawn ? 'Ya salieron los partidos. Fijate contra quién te toca.' : notStarted(s) ? 'Los partidos se sortean cuando arranque el torneo. Los vas a ver en el Inicio.' : 'Apenas salgan los partidos, los vas a ver en el Inicio.'}</p>
         <div className="hello"><Face index={indexOf(s, mine)} size={190} /></div>
         <p className="small">Para volver a ver este recorrido, entrá en Mi cuenta: es tu cara, arriba a la derecha.</p>
       </Page></div>
@@ -56,7 +57,7 @@ export function Tour({ s, mine, go, away, done }: Pick<Props, 's' | 'mine' | 'go
   }
   const last = step === STOPS.length - 1
   const next = () => last ? slide('next', () => setStep(step + 1)) : setStep(step + 1)
-  return step === TRY ? <Practice s={s} mine={mine} step={step} next={next} skip={finish} /> : <Spot key={step} step={step} next={next} skip={last ? undefined : finish} />
+  return step === TRY ? <Practice s={s} mine={mine} step={step} next={next} skip={finish} /> : <Spot key={step} step={step} early={notStarted(s)} next={next} skip={last ? undefined : finish} />
 }
 
 function Tip({ step, title, text, next, skip }: { step: number; title: string; text: ReactNode; next?: () => void; skip?: () => void }) {
@@ -83,7 +84,7 @@ const hole = (x: number, y: number, w: number, h: number, r: number) => {
 }
 
 /** Oscurece todo menos lo que se explica y su botón de la barra, y pone el cartel al lado. */
-function Spot({ step, next, skip }: { step: number; next: () => void; skip?: () => void }) {
+function Spot({ step, early, next, skip }: { step: number; /** Todavía no hay partidos. */ early: boolean; next: () => void; skip?: () => void }) {
   const at = STOPS[step], box = useRef<HTMLDivElement>(null), dark = useRef<SVGPathElement>(null), ring = useRef<SVGPathElement>(null), tail = useRef<HTMLElement>(null)
   useEffect(() => {
     const shell = document.querySelector('.shell')!, nav = shell.querySelector('nav')!, header = shell.querySelector('header')!
@@ -122,7 +123,7 @@ function Spot({ step, next, skip }: { step: number; next: () => void; skip?: () 
     <div className="tour" ref={box}>
       <svg aria-hidden="true"><path ref={dark} className="dark" /><path ref={ring} className="ring" /></svg>
       <i className="tail" ref={tail} aria-hidden="true" />
-      <Tip step={step} title={at.title} text={at.text} next={next} skip={skip} />
+      <Tip step={step} title={at.title} text={at.tab === 'partidos' && early ? <>Cuando arranque el torneo <b>se sortean y aparecen acá</b>. Los tuyos van a llevar <b>borde amarillo</b>.</> : at.text} next={next} skip={skip} />
     </div>
   )
 }

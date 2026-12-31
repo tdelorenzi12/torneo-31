@@ -14,7 +14,7 @@ declare
   suma jsonb := jsonb_build_array(jsonb_build_object('side_a', array[pg_temp.id(0)], 'side_b', array[pg_temp.id(2)], 'position', 2));
 begin
   insert into auth.users (id, email) select pg_temp.id(i), i || '@partidos' from generate_series(0, 3) i;
-  insert into public.tournaments (id, owner_id, slug, name, opened_at) values (t, pg_temp.id(0), 'partidos-abcdefghjkmn', 'Partidos', now());
+  insert into public.tournaments (id, owner_id, slug, name, opened_at, started_at) values (t, pg_temp.id(0), 'partidos-abcdefghjkmn', 'Partidos', now(), now());
   insert into public.games (id, tournament_id, name) values (g, t, 'Dardos');
   insert into public.players (id, tournament_id, name, user_id) select pg_temp.id(i), t, 'P' || i, pg_temp.id(i) from generate_series(0, 3) i;
   insert into public.matches (id, tournament_id, game_id, side_a, side_b, score_a, score_b, position) values
