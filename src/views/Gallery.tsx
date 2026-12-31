@@ -238,8 +238,10 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
     setAt(i)
   }, [ready, first])
   const place = useRef(at); place.current = at
+  // Al cambiar el ancho, el navegador corre la lista antes de que se la acomode: eso no es pasar de foto.
+  const width = useRef(0)
   useEffect(() => {
-    const el = box.current!, ro = new ResizeObserver(() => { el.scrollLeft = Math.max(0, place.current) * el.clientWidth })
+    const el = box.current!, ro = new ResizeObserver(() => { width.current = el.clientWidth; el.scrollLeft = Math.max(0, place.current) * el.clientWidth })
     ro.observe(el); el.focus({ preventScroll: true })
     const press = (e: KeyboardEvent) => {
       // Antes que la hoja de abajo, que si no también se cerraría.
@@ -263,7 +265,7 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-label="Foto">
       <div className="viewer-bar"><button className="round" aria-label="Cerrar" onClick={back}><Icon name="close" size={20} /></button>{p && <p>{i + 1} de {list.length}</p>}</div>
-      <div className="slides" ref={box} tabIndex={-1} onScroll={() => { const el = box.current!; if (at >= 0) setAt(Math.round(el.scrollLeft / el.clientWidth)) }}>
+      <div className="slides" ref={box} tabIndex={-1} onScroll={() => { const el = box.current!; if (at >= 0 && el.clientWidth === width.current) setAt(Math.round(el.scrollLeft / el.clientWidth)) }}>
         {list.map((x, n) => <Slide key={x.id} s={s} p={x} on={at >= 0 && n === i} />)}
         {album && !p && at < 0 && <p className="slide">Esa foto ya no está.</p>}
       </div>
