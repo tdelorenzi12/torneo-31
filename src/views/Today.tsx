@@ -28,7 +28,7 @@ function Bills({ s, go }: Props) {
   return (
     <button className="bills row" onClick={() => go('cuentas')}>
       <span className="coin"><Icon name="cuentas" size={34} /></span>
-      <span className="grow"><span className="row"><b className="name">Cuentas</b><small>beta</small></span>
+      <span className="grow"><b className="name">Cuentas</b>
         <span>{!s.expenses.length ? 'Cargá lo que compraste' : !s.me ? <>Gastaron <b>{money(total)}</b></> : mine ? <>{mine < 0 ? 'Debés' : 'Te deben'} <b>{money(Math.abs(mine))}</b></> : 'Estás a mano'}</span></span>
       <Icon name="more" />
     </button>
