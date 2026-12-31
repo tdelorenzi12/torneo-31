@@ -11,7 +11,7 @@ import { Eve } from './NewYear'
 import { VotesCard } from './Votes'
 import { notOpen } from './Waiting'
 import { missingStep, drawSeen, Seats } from './Story'
-import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
+import { activeOf, Confirm, facing, gameOf, indexOf, isDrawn, judgeOf, money, names, nameOf, num, points, peopleOf, redraw, reviewNote, sentence, surveyPending, tint, useOnce, type Props } from './shared'
 
 type All = Props & { join: () => void; album: Album | null }
 
@@ -47,7 +47,7 @@ function Card({ color = '', title, children, faces, action, onClick, small }: { 
   )
 }
 
-const pts = (n: number) => `${num(n)} ${n === 1 ? 'punto' : 'puntos'}`
+const pts = (n: number) => `${points(n)} ${n === 1 ? 'punto' : 'puntos'}`
 
 function Now(props: All) {
   const { s, edit, mine, go, join } = props

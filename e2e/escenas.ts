@@ -90,6 +90,7 @@ export const escenas: Escena[] = [
   { nombre: 'tabla: mismos puntos', hash: '#tabla', datos: { ...sorteado, matches: [m(0, [0], [1], [1, 0]), m(0, [4], [3], [1, 0]), m(1, [1], [6], [1, 0]), m(1, [2], [5])] } },
   { nombre: 'tabla: cómo se puntúa', hash: '#tabla', datos: { ...sorteado, games: games.filter(g => g.name !== 'Carrera de embolsados con obstáculos').map(g => ({ ...g, allow_draw: false })), matches: [jugado, jugadoPar, duelo, cuatro] }, tocar: ['Cómo se puntúa'] },
   { nombre: 'tabla: cómo se puntúa, con distintos partidos por persona', hash: '#tabla', datos: { ...sorteado, games: games.map((g, i) => ({ ...g, rounds: i % 3 + 1 })), matches: [jugado, jugadoPar, m(0, [0], [1]), m(0, [0], [2])] }, tocar: ['Cómo se puntúa'] },
+  { nombre: 'tabla: cómo se puntúa, con uno que repite', hash: '#tabla', datos: { ...sorteado, games: games.slice(0, 1).map(g => ({ ...g, allow_draw: false })), matches: [m(0, [0], [1], [1, 0]), m(0, [2], [3], [1, 0]), m(0, [4], [5], [1, 0]), m(0, [0], [6])] }, tocar: ['Cómo se puntúa'] },
   { nombre: 'jugador que ya vio el sorteo', datos: con({ ...jugado, id: id(90), side_a: [p[0]] }) },
   { nombre: 'sin conexión', datos: sorteado, quien: 'dueño' },
   { nombre: 'sorteo: lo más votado', hash: '#grupos', datos: sorteado },

@@ -150,20 +150,34 @@ describe('campeón', () => {
 })
 
 describe('puntos', () => {
-  it('con un partido por persona ganarlo suma 6 y empatarlo 2; con dos, 3 y 1', () => {
-    const ps = people(2), g = GAMES[0], m = (score_a: number, score_b: number): Match => ({ id: 'x' + uid++, game_id: g.id, side_a: ['p0'], side_b: ['p1'], score_a, score_b, played_at: null, position: 0 })
-    const points = (...matches: Match[]) => standings({ games: [g], players: ps, matches }).find(r => r.player.id === 'p0')!.points
-    expect(points(m(1, 0))).toBeCloseTo(6)
-    expect(points(m(1, 1))).toBeCloseTo(2)
-    expect(points(m(1, 0), m(0, 1))).toBeCloseTo(3)
-    expect(points(m(1, 1), m(0, 1))).toBeCloseTo(1)
+  const uno = (rounds: number, ...results: [number, number][]) => standings({
+    games: [{ ...GAMES[0], rounds }], players: people(2),
+    matches: results.map(([score_a, score_b]) => ({ id: 'x' + uid++, game_id: 'fifa', side_a: ['p0'], side_b: ['p1'], score_a, score_b, played_at: null, position: 0 })),
+  }).find(r => r.player.id === 'p0')!.points
+  it('ganar suma 1 y empatar la mitad, tenga el juego uno o dos partidos por persona', () => {
+    expect(uno(1, [1, 0])).toBeCloseTo(1)
+    expect(uno(1, [1, 1])).toBeCloseTo(0.5)
+    expect(uno(2, [1, 0], [0, 1])).toBeCloseTo(1)
+    expect(uno(2, [1, 0], [1, 0])).toBeCloseTo(2)
+    expect(uno(2, [1, 1], [0, 1])).toBeCloseTo(0.5)
   })
-  it('ganar todo da 6 puntos por juego, también si en alguno juega dos partidos', () => {
-    for (const n of [8, 9]) {
-      const s = full(n)
-      s.matches.forEach(m => ([m.score_a, m.score_b] = m.side_a.includes('p0') ? [1, 0] : [0, 1]))
-      expect(standings(s)[0].player.id).toBe('p0')
-      expect(standings(s)[0].points).toBeCloseTo(30)
+  it('a quien le toca un partido de más, cada uno le vale la mitad', () => {
+    expect(uno(1, [1, 0], [0, 1])).toBeCloseTo(0.5)
+    expect(uno(1, [1, 0], [1, 0])).toBeCloseTo(1)
+  })
+  it('subir los partidos de un juego no le baja a nadie lo que ya sumó, tampoco antes de sortear los nuevos', () => {
+    expect(uno(2, [1, 0])).toBeCloseTo(1)
+  })
+  it('ganando todo cualquiera llega al mismo máximo, con 7, 8 o 9 y distintos partidos por persona', () => {
+    for (const n of [7, 8, 9]) for (const rounds of [[1, 1, 1, 1, 1], [2, 1, 1, 2, 1]]) {
+      const games = GAMES.map((g, i) => ({ ...g, rounds: rounds[i] })), players = people(n)
+      const matches = games.flatMap(g => draw(g, players)), max = rounds.reduce((a, b) => a + b, 0)
+      for (const { id } of players) {
+        const played = matches.map(m => ({ ...m, score_a: m.side_a.includes(id) ? 1 : 0, score_b: m.side_a.includes(id) ? 0 : 1 }))
+        const first = standings({ games, players, matches: played }).find(r => r.player.id === id)!
+        expect(first.points).toBeCloseTo(max)
+        expect(first.rate).toBeCloseTo(1)
+      }
     }
   })
 })
@@ -470,7 +484,7 @@ describe('confirmar resultados', () => {
   })
   it('sin confirmar suma; en discusión no suma ni deja todo por jugado', () => {
     const points = (review: Match['review']) => standings(s(m({ review }))).find(r => r.player.id === 'p0')!.points
-    expect([points('pending'), points('ok'), points('ruled'), points(null), points('disputed')]).toEqual([6, 6, 6, 6, 0])
+    expect([points('pending'), points('ok'), points('ruled'), points(null), points('disputed')]).toEqual([1, 1, 1, 1, 0])
     const one = { ...s(m({ review: 'disputed' })), games: [GAMES[1]] }
     expect(outcome(one, false, null)).toMatchObject({ kind: 'open', pending: 1, allPlayed: false })
     expect(nextUp(one)).toEqual([]) // ya se jugó: no se vuelve a proponer
