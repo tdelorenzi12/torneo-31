@@ -115,6 +115,10 @@ export const escenas: Escena[] = [
   { nombre: 'álbum: vacío', hash: '#album/' + games[4].id, datos: sorteado },
   { nombre: 'álbum: una foto', hash: `#foto/${id(204)}`, datos: sorteado },
   { nombre: 'álbum: una foto propia', hash: `#foto/${id(200)}`, datos: sorteado, tocar: ['Borrar'] },
+  { nombre: 'álbum: una foto comentada', hash: `#foto/${id(202)}`, datos: sorteado },
+  { nombre: 'comentarios: de una foto', hash: `#foto/${id(202)}`, datos: sorteado, tocar: ['3 comentarios'] },
+  { nombre: 'comentarios: quien organiza', hash: `#foto/${id(202)}`, datos: sorteado, quien: 'dueño', tocar: ['3 comentarios', 'Borrar'] },
+  { nombre: 'comentarios: ninguno', hash: `#foto/${id(204)}`, datos: sorteado, tocar: ['Comentar'] },
   { nombre: 'partido: confirmar', datos: con(confirmar) },
   { nombre: 'partido: me toca definir', datos: con(discusion) },
   { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
@@ -179,7 +183,8 @@ export const escenas: Escena[] = [
 ]
 
 // Catorce fotos: de la noche, del juego de nombre largo y de un partido.
-const fotos = Array.from({ length: 14 }, (_, i) => ({ id: id(200 + i), by: p[i % 7], game: i % 3 === 1 ? games[5].id : i % 3 ? jugadoPar.game_id : null, match: i % 3 === 2 ? jugadoPar.id : null, at: T(23 - i) }))
+const fotos = Array.from({ length: 14 }, (_, i) => ({ id: id(200 + i), by: p[i % 7], game: i % 3 === 1 ? games[5].id : i % 3 ? jugadoPar.game_id : null, match: i % 3 === 2 ? jugadoPar.id : null, at: T(23 - i),
+  comments: i % 5 !== 2 ? [] : [[1, '¡Qué momento!'], [5, 'Esa cara es de los que ya se comieron todo el asado y todavía preguntan a qué hora sale la picada, el postre y el brindis. No lo puedo creer: hay que imprimirla en grande y colgarla en el quincho.'], [0, 'jajajajajajajajajajajajajajajajajajajajajajaja']].map(([by, text], j) => ({ id: id(300 + i * 10 + j), by: p[by as number], text, at: T(20 + j) })) }))
 
 export const slug = tournament.slug
 export const direccion = (e: Escena) => (e.ruta ?? `/t/${slug}`) + (e.hash ?? '')

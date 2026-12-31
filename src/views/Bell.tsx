@@ -32,11 +32,18 @@ function shots(s: Snapshot, album: Album | null): Item[] {
   })
 }
 
+/** Lo que comentaron en una foto propia, o en una donde uno también comentó. Una novedad por foto, con lo último. */
+const comments = (s: Snapshot, album: Album | null): Item[] => (album?.photos ?? []).flatMap(p => {
+  const all = p.comments ?? [], c = all.findLast(c => c.by !== s.me), own = p.by === s.me
+  if (!s.me || !c || !(own || all.some(c => c.by === s.me))) return []
+  return [{ id: c.id, at: c.at, icon: 'comentario' as const, to: 'foto/' + p.id, text: `${c.by ? nameOf(s, c.by) : 'Alguien'} comentó ${own ? 'tu foto' : p.by && p.by === c.by ? 'su foto' : p.by ? `la foto de ${nameOf(s, p.by)}` : 'una foto'}: ${c.text}` }]
+})
+
 /** Todo lo que pasó, para la campanita: lo mismo que llega como aviso al celular. */
 export function novelties(s: Snapshot, album: Album | null, ballot: Ballot | null, edit: boolean): Item[] {
   const t = s.tournament, waiting = notOpen(s), born = Date.parse(t.created_at) + 60000 // los juegos con los que nació el torneo no son novedad
   return newest([
-    ...activities(s, edit), ...shots(s, album),
+    ...activities(s, edit), ...shots(s, album), ...comments(s, album),
     ...(t.opened_at ? [{ id: 'abrio', at: t.opened_at, icon: 'campana' as const, text: 'Se abrió la app', to: 'hoy', own: edit }] : []),
     ...(t.started_at ? [{ id: 'empezo', at: t.started_at, icon: 'copa' as const, text: '¡Arrancó el torneo!', to: 'partidos', own: edit }] : []),
     ...s.matches.filter(m => m.teams_at && !isPlayed(m)).map(m => ({ id: m.id, at: m.teams_at!, icon: gameIcon(gameOf(s, m)), text: `Arranca ${gameOf(s, m).name}: ${versus(s, m)}`, to: 'partido/' + m.id })),

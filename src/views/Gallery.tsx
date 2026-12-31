@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
-import { fileOf, gather, removeShot, saveFiles, sendAll, usePhoto, type About, type Album, type Shot } from '../lib/album'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { addComment, fileOf, gather, removeComment, removeShot, saveFiles, sendAll, usePhoto, type About, type Album, type Shot } from '../lib/album'
 import type { Snapshot } from '../lib/types'
 import { Face } from './Face'
 import { gameIcon, Icon, type IconName } from './Icon'
 import { Boni } from './Story'
+import { Time } from './Bell'
 import { Confirm, indexOf, nameOf, Share, useOnce, type Props } from './shared'
 
 type All = Props & { album: Album | null }
@@ -13,8 +14,34 @@ const when = (p: Shot) => new Date(p.at).toLocaleString('es-AR', { day: 'numeric
 /** "Foto de Ana, FIFA, 31 dic, 23:41" */
 const label = (s: Snapshot, p: Shot) => ['Foto' + (p.by ? ` de ${nameOf(s, p.by)}` : ''), gameName(s, p), when(p)].filter(Boolean).join(', ')
 
-/** Sacar una con la cámara o elegir varias de las guardadas. `done`: ya están todas. */
-function Shoot({ s, save, about, done }: Pick<Props, 's' | 'save'> & { about: About; done?: () => void }) {
+const MAX = 200
+/** Escribir un comentario. El campo va siempre arriba, para que no lo tape el teclado. */
+function Say({ save, photo, focus, done }: Pick<Props, 'save'> & { photo: string; focus?: boolean; done?: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, once] = useOnce()
+  // Mientras el texto no cambie, reintentar manda el mismo: si el primero había llegado, no se repite.
+  const id = useRef('')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (text.trim()) once(async () => { if (await save(() => addComment(id.current ||= crypto.randomUUID(), photo, text), '')) { id.current = ''; setText(''); done?.() } })
+  }
+  return <form className="say row" onSubmit={submit}><input aria-label="Tu comentario" placeholder="Escribí un comentario" maxLength={MAX} enterKeyHint="send" autoComplete="off" autoFocus={focus} readOnly={busy} value={text} onChange={e => { id.current = ''; setText(e.target.value) }} /><button className="primary" disabled={busy || !text.trim()}>Enviar</button></form>
+}
+
+/** Recién subida: verla y, si quiere, ponerle un comentario. */
+function Fresh({ s, save, photo, done }: Pick<Props, 's' | 'save'> & { photo: string; done: () => void }) {
+  const { url } = usePhoto(fileOf(s.tournament.id, photo, true), true)
+  return (
+    <div className="fresh-shot">
+      <div className="row">{url && <img src={url} alt="La foto que subiste" />}<h3 className="grow">¿Le ponés un comentario?</h3></div>
+      <Say save={save} photo={photo} done={done} />
+      <button type="button" className="link" onClick={done}>Ahora no</button>
+    </div>
+  )
+}
+
+/** Sacar una con la cámara o elegir varias de las guardadas. `done`: ya están todas; si fue una sola, cuál. */
+function Shoot({ s, save, about, done }: Pick<Props, 's' | 'save'> & { about: About; done: (one?: string) => void }) {
   const [busy, once] = useOnce()
   const [now, setNow] = useState<[at: number, of: number]>([1, 1])
   const read = (e: ChangeEvent<HTMLInputElement>) => {
@@ -22,7 +49,8 @@ function Shoot({ s, save, about, done }: Pick<Props, 's' | 'save'> & { about: Ab
     e.target.value = '' // así se puede volver a elegir la misma
     if (!files.length) return
     setNow([1, files.length])
-    once(async () => { if (await save(() => sendAll(s.tournament.id, about, files, n => setNow([n, files.length])), files.length > 1 ? `Se sumaron ${files.length} fotos` : '¡Foto sumada!')) done?.() })
+    let ids: string[] = []
+    once(async () => { if (await save(async () => { ids = await sendAll(s.tournament.id, about, files, n => setNow([n, files.length])) }, files.length > 1 ? `Se sumaron ${files.length} fotos` : '¡Foto sumada!')) done(ids.length === 1 ? ids[0] : undefined) })
   }
   if (busy) return <p className="shoot sending" role="status">{now[1] > 1 ? `Subiendo ${now[0]} de ${now[1]}…` : 'Subiendo la foto…'}</p>
   return (
@@ -42,12 +70,14 @@ export function AddPhoto({ s, save, back, game }: Props & { game: string }) {
   // Si se cerró la hoja mientras subía, no hay nada que cerrar.
   const open = useRef(true)
   useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  const [fresh, setFresh] = useState('')
+  if (fresh) return <div className="add"><h2>¡Foto sumada!</h2><Fresh s={s} save={save} photo={fresh} done={() => { if (open.current) back() }} /></div>
   const option = (id: string, text: string, icon: IconName) => <button key={id} type="button" aria-pressed={pick === id} onClick={() => setPick(id)}><Icon name={icon} size={26} />{text}</button>
   return (
     <div className="add">
       <h2>¿De qué es la foto?</h2>
       <div className="about">{option(NIGHT, 'La noche', 'copas')}{games.map(g => option(g.id, g.name, gameIcon(g)))}</div>
-      <Shoot s={s} save={save} about={pick === NIGHT ? {} : { game: pick }} done={() => { if (open.current) back() }} />
+      <Shoot s={s} save={save} about={pick === NIGHT ? {} : { game: pick }} done={one => { if (!open.current) return; if (one) setFresh(one); else back() }} />
     </div>
   )
 }
@@ -66,9 +96,11 @@ function useThumb(s: Snapshot, p: Shot) {
 
 function Thumb({ s, p, open }: { s: Snapshot; p: Shot; open: (to: string) => void }) {
   const { box, url } = useThumb(s, p)
-  return <button ref={box} className="thumb" aria-label={label(s, p)} onClick={() => open('foto/' + p.id)}>{url && <img src={url} alt="" />}</button>
+  const n = p.comments?.length ?? 0
+  return <button ref={box} className="thumb" aria-label={label(s, p) + (n ? `, ${said(n)}` : '')} onClick={() => open('foto/' + p.id)}>{url && <img src={url} alt="" />}{n > 0 && <span className="said" aria-hidden="true"><Icon name="comentario" size={14} />{n}</span>}</button>
 }
 
+const said = (n: number) => `${n} ${n === 1 ? 'comentario' : 'comentarios'}`
 const count = (n: number) => `${n} ${n === 1 ? 'foto' : 'fotos'}`
 
 /** En Hoy: la tapa del álbum. */
@@ -198,12 +230,13 @@ export function PickPhotos({ s, album, only, back }: { s: Snapshot; album: Album
 
 /** En la hoja de un partido: sus fotos y cómo sumar otra. */
 export function MatchPhotos({ s, album, mine, save, match, above }: All & Over & { match: string }) {
+  const [fresh, setFresh] = useState('')
   const photos = album?.photos.filter(p => p.match === match) ?? []
   if (!s.matches.some(m => m.id === match) || (!mine && !photos.length)) return null
   return (
     <div className="under-play stack">
       <h3>{photos.length ? 'Las fotos de este partido' : '¿Le sacamos una foto?'}</h3>
-      {mine && <Shoot s={s} save={save} about={{ match }} />}
+      {mine && (fresh ? <Fresh key={fresh} s={s} save={save} photo={fresh} done={() => setFresh('')} /> : <Shoot s={s} save={save} about={{ match }} done={one => setFresh(one ?? '')} />)}
       {photos.length > 0 && <div className="grid">{photos.map(p => <Thumb key={p.id} s={s} p={p} open={above} />)}</div>}
     </div>
   )
@@ -217,6 +250,26 @@ function Slide({ s, p, on }: { s: Snapshot; p: Shot; on: boolean }) {
         {small.url && <img src={small.url} alt="" className="soft" />}
         <p role="status">{full.failed ? 'No se pudo bajar. Probamos de nuevo solos.' : 'Cargando…'}</p>
       </>}
+    </div>
+  )
+}
+
+/** Los comentarios de una foto: el campo arriba y debajo lo que dijeron, lo último primero. */
+function Talk({ s, p, edit, mine, save }: Pick<Props, 's' | 'edit' | 'mine' | 'save'> & { p: Shot }) {
+  const [busy, once] = useOnce(), all = [...p.comments ?? []].reverse()
+  return (
+    <div className="talk">
+      {mine && <Say save={save} photo={p.id} focus={!all.length} />}
+      <ul className="talk-list">
+        {!all.length && <li><p>Todavía nadie comentó.</p></li>}
+        {all.map(c => (
+          <li key={c.id} className="row">
+            {c.by && <Face index={indexOf(s, c.by)} size={38} />}
+            <p className="grow"><b>{c.by ? nameOf(s, c.by) : 'Alguien que ya no está'}</b> <Time at={c.at} /><span>{c.text}</span></p>
+            {(edit || (!!mine && c.by === mine)) && <Confirm disabled={busy} onConfirm={() => once(() => save(() => removeComment(c.id), 'Comentario borrado'))}>Borrar</Confirm>}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -240,12 +293,14 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
   const place = useRef(at); place.current = at
   // Al cambiar el ancho, el navegador corre la lista antes de que se la acomode: eso no es pasar de foto.
   const width = useRef(0)
+  const [talking, setTalking] = useState(false), chat = useRef(talking); chat.current = talking
   useEffect(() => {
     const el = box.current!, ro = new ResizeObserver(() => { width.current = el.clientWidth; el.scrollLeft = Math.max(0, place.current) * el.clientWidth })
     ro.observe(el); el.focus({ preventScroll: true })
     const press = (e: KeyboardEvent) => {
       // Antes que la hoja de abajo, que si no también se cerraría.
-      if (e.key === 'Escape') { e.stopImmediatePropagation(); back() }
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); if (chat.current) setTalking(false); else back() }
+      if (e.target instanceof HTMLInputElement) return // ahí las flechas mueven el cursor
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); el.scrollBy({ left: e.key === 'ArrowLeft' ? -el.clientWidth : el.clientWidth }) }
     }
     addEventListener('keydown', press, true)
@@ -253,6 +308,7 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
   }, [back])
 
   const i = Math.min(Math.max(at, 0), list.length - 1), p = first < 0 && at < 0 ? undefined : list[i]
+  const last = p?.comments?.at(-1)
   const canShare = matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })
   const [failed, setFailed] = useState(false)
   const keepIt = (p: Shot, share: boolean) => once(async () => {
@@ -263,13 +319,14 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
   })
   const erase = (p: Shot) => once(async () => { if (await save(() => removeShot(s.tournament.id, p.id), 'Foto borrada') && list.length === 1) back() })
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label="Foto">
-      <div className="viewer-bar"><button className="round" aria-label="Cerrar" onClick={back}><Icon name="close" size={20} /></button>{p && <p>{i + 1} de {list.length}</p>}</div>
+    <div className={`viewer${talking && p ? ' talking' : ''}`} role="dialog" aria-modal="true" aria-label="Foto">
+      <div className="viewer-bar">{talking && p ? <button className="round" aria-label="Volver a la foto" onClick={() => setTalking(false)}><Icon name="back" size={20} /></button> : <button className="round" aria-label="Cerrar" onClick={back}><Icon name="close" size={20} /></button>}{p && <p>{i + 1} de {list.length}</p>}</div>
       <div className="slides" ref={box} tabIndex={-1} onScroll={() => { const el = box.current!; if (at >= 0 && el.clientWidth === width.current) setAt(Math.round(el.scrollLeft / el.clientWidth)) }}>
         {list.map((x, n) => <Slide key={x.id} s={s} p={x} on={at >= 0 && n === i} />)}
         {album && !p && at < 0 && <p className="slide">Esa foto ya no está.</p>}
       </div>
-      {p && <div className="viewer-foot">
+      {p && talking && <Talk key={p.id} s={s} p={p} edit={edit} mine={mine} save={save} />}
+      {p && !talking && <div className="viewer-foot">
         <div className="row">
           {p.by && <Face index={indexOf(s, p.by)} size={44} />}
           <p className="grow"><b>{p.by ? nameOf(s, p.by) : 'Alguien que ya no está'}</b><small className="under">{[gameName(s, p), when(p)].filter(Boolean).join(', ')}</small></p>
@@ -277,7 +334,11 @@ export function Viewer({ s, album, id, edit, mine, save, back, match, only }: Al
           <button className="round share" aria-label="Descargar la foto" title="Descargar la foto" disabled={busy} onClick={() => keepIt(p, false)}><Icon name="descargar" size={26} /></button>
         </div>
         {failed && <p role="alert">No se pudo bajar. Revisá la conexión y probá de nuevo.</p>}
-        {(edit || (!!mine && p.by === mine)) && <div className="row"><Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm></div>}
+        {last && <button className="last row" onClick={() => setTalking(true)}>{last.by && <Face index={indexOf(s, last.by)} size={30} />}<span className="grow"><b>{last.by ? nameOf(s, last.by) : 'Alguien'}</b> {last.text.length > 60 ? last.text.slice(0, 60).trimEnd() + '…' : last.text}</span></button>}
+        <div className="row">
+          {(!!mine || last) && <button className="row chat" onClick={() => setTalking(true)}><Icon name="comentario" size={20} />{last ? said(p.comments!.length) : 'Comentar'}</button>}
+          {(edit || (!!mine && p.by === mine)) && <Confirm key={p.id} disabled={busy} onConfirm={() => erase(p)}>Borrar</Confirm>}
+        </div>
       </div>}
     </div>
   )
