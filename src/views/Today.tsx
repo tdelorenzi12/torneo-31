@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import type { Album } from '../lib/album'
-import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, surveyState, notStarted } from '../lib/rules'
+import { askOf, asksFor, balances, dayOf, inDispute, isGuest, isPlayed, nextFor, nextUp, needsRedraw, outcome, ranking, resultFor, started, surveyState, notStarted } from '../lib/rules'
 import type { Match, Snapshot } from '../lib/types'
 import { activities, Time } from './Bell'
 import { Face } from './Face'
@@ -53,7 +53,7 @@ function Now(props: All) {
   const { s, edit, mine, go, join } = props
   const t = s.tournament, state = surveyState(s), missing = missingStep(props)
   const result = outcome(s, !!t.closed_at, t.tiebreak_winner)
-  if (result.kind === 'champion') return <Card color="tint-4" title={`¡Ganó ${nameOf(s, result.player.id)}!`} faces={<Face index={indexOf(s, result.player.id)} size={130} crown />} action="Ver la tabla final" onClick={() => go('tabla')}><p>Paga {num(Number(t.discount))}% menos.</p></Card>
+  if (result.kind === 'champion') return <Card color="tint-4" title={`¡${result.mate ? 'Ganaron' : 'Ganó'} ${names(championOf(s).map(id => nameOf(s, id)))}!`} faces={<div className="faces">{championOf(s).map(id => <Face key={id} index={indexOf(s, id)} size={result.mate ? 100 : 130} crown />)}</div>} action="Ver la tabla final" onClick={() => go('tabla')}><p>{result.mate ? 'Pagan' : 'Paga'} {num(Number(t.discount))}% menos.</p></Card>
   if (result.kind === 'tie') return <Card color="tint-4" title="¡Empate en la punta!" faces={<div className="faces">{result.players.map(p => <Face key={p.id} index={indexOf(s, p.id)} size={72} />)}</div>} action="Ver cómo se define" onClick={() => go('tabla')} />
   // Alguien espera tu respuesta: va antes que jugar el próximo.
   const ask = t.closed_at ? undefined : asksFor(s, mine, edit)[0]
@@ -80,7 +80,7 @@ function Now(props: All) {
     if (state === 'done' && !s.matches.length) return <Card color="tint-0" title="Sorteando los partidos…" />
     if (state === 'done' && !drawSeen(s) && !day.some(isPlayed)) return <Card color="tint-4" title="¡Salieron los partidos!" faces={<Seats s={s} size={48} />} action="Ver quién juega con quién" onClick={() => go('grupos')} />
     if (next) {
-      const g = gameOf(s, next.match), playing = !!next.match.teams_at && next.match.side_a.length > 1
+      const g = gameOf(s, next.match), playing = started(next.match)
       const shares = nextUp(s).some(m => peopleOf(m).some(id => peopleOf(next.match).includes(id)))
       return (
         <Card color={tint(s, g)} small={playing && next.now ? 'Están jugando' : next.now ? 'Te toca ahora' : 'Después te toca'} title={g.name}
@@ -93,7 +93,7 @@ function Now(props: All) {
     }
     if (day.length) {
       const r = ranking(s).find(r => r.player.id === mine)!
-      return <Card color="tint-5" title="Jugaste todo" faces={<Face index={indexOf(s, mine)} size={110} crown={r.pos === 1} />} action="Ver la tabla" onClick={() => go('tabla')}><p>Vas {r.pos}º con {pts(r.points)}. El campeón sale cuando se cierre el torneo.</p></Card>
+      return <Card color="tint-5" title="Jugaste todo" faces={<Face index={indexOf(s, mine)} size={110} crown={r.pos === 1} />} action="Ver la tabla" onClick={() => go('tabla')}><p>{r.mate ? `Con ${r.mate.name} van` : 'Vas'} {r.pos}º con {pts(r.points)}. El campeón sale cuando se cierre el torneo.</p></Card>
     }
     return <Card color="tint-0" title="Todavía no hay partidos" faces={<Face index={indexOf(s, mine)} size={96} />}><p>Apenas se sorteen, acá vas a ver el tuyo.</p></Card>
   }
@@ -152,7 +152,6 @@ const ROW = 116
 /** El tablero: un camino que va y viene, con tu ficha parada donde estás. */
 function Board(props: All) {
   const { s, mine, go } = props
-  const result = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner)
   const list = stops(props), at = list.findIndex(x => !x.done), here = at < 0 ? list.length - 1 : at
   if (list.length < 2) return null
   const x = (i: number) => (i % 2 ? 80 : 20), y = (i: number) => i * ROW + ROW / 2
@@ -167,7 +166,7 @@ function Board(props: All) {
         </svg>
         {list.map((stop, i) => {
           const body = <>
-            <span className="spot">{mine && i === here ? <Face index={indexOf(s, mine)} size={68} crown={result.kind === 'champion' && result.player.id === mine} /> : <Icon name={stop.icon} size={34} />}{stop.done && stop.icon !== 'listo' && i !== here && <span className="tick"><Icon name="listo" size={16} /></span>}</span>
+            <span className="spot">{mine && i === here ? <Face index={indexOf(s, mine)} size={68} crown={championOf(s).includes(mine)} /> : <Icon name={stop.icon} size={34} />}{stop.done && stop.icon !== 'listo' && i !== here && <span className="tick"><Icon name="listo" size={16} /></span>}</span>
             <span className="says"><b className="name">{stop.title}</b><span>{stop.note}</span></span>
           </>
           const to = stop.to

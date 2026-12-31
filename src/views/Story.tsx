@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { rpc, supabase } from '../lib/db'
-import { hasVotes, isGuest, newGames, surveyState, notStarted } from '../lib/rules'
+import { hasFixedTeams, hasVotes, teamsOf, isGuest, newGames, surveyState, notStarted } from '../lib/rules'
 import { squarePhoto } from '../lib/photo'
 import type { Choices, Game, Player, Snapshot } from '../lib/types'
 import { Face, Medal } from './Face'
@@ -8,7 +8,7 @@ import { gameIcon, Icon } from './Icon'
 import { PasteInvite } from './Install'
 import { Login } from './Login'
 import { slide } from './Nav'
-import { activeOf, Confirm, indexOf, names as list, nameOf, peopleOf, recall, remember, tint, useOnce, versus, type Props } from './shared'
+import { activeOf, Confirm, indexOf, leagueOf, names as list, nameOf, peopleOf, recall, remember, tint, useOnce, versus, type Props } from './shared'
 
 /** La foto de fondo de la entrada. Los bordes ya vienen transparentes: se funde sola con el violeta. */
 export const Boni = () => <img className="boni" src="/boni.webp" width={1220} height={1300} alt="" />
@@ -249,7 +249,7 @@ function Survey({ s, save, mine, all, onDone, close }: Props & { all?: boolean; 
     <Page key={g.id} color={tint(s, g)} step={[at, games.length]} back={at ? () => slide('back', () => setStep(at - 1)) : undefined} close={close}
       title={pair ? `¿Con quién hacés pareja en ${g.name}?` : `¿Contra quién jugás al ${g.name}?`}
       foot={<button className="primary" disabled={busy} onClick={next}>{!picked.length ? 'Me da igual' : last ? 'Enviar' : 'Siguiente'}{!picked.length && last ? ', enviar' : ''}</button>}>
-      <p>{added.length > 0 && <b>Es un juego nuevo. </b>}Tocá hasta dos, en orden. {pair ? 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
+      <p>{added.length > 0 && <b>Es un juego nuevo. </b>}Tocá hasta dos, en orden. {pair ? leagueOf(s, g) ? 'Las parejas son las mismas toda la noche: salen de lo que pidan todos, sumando los juegos.' : 'La pareja se sortea al jugar, y a quien elijas le da más chances.' : 'Es un pedido: los partidos salen por sorteo.'}</p>
       <div className="who">{others.map(p => {
         const n = picked.indexOf(p.id)
         return <button key={p.id} type="button" aria-pressed={n >= 0} onClick={() => toggle(p.id)}><Face index={indexOf(s, p.id)} size={56} />{p.name}<small>{n < 0 ? '\u00a0' : n ? '2ª opción' : '1ª opción'}</small></button>
@@ -273,6 +273,19 @@ export function DrawStory({ s, mine, back, go }: Props) {
   const total = games.length + 1, last = step === total - 1
   const next = <button className="primary" onClick={() => last ? go('hoy') : slide('next', () => setStep(step + 1))}>{last ? 'Ir a mi día' : step ? 'Siguiente juego' : 'Ver los partidos'}</button>
   const frame = { step: [step, total] as [number, number], back: step ? () => slide('back', () => setStep(step - 1)) : undefined, close: back, foot: next }
+  const teams = teamsOf(s).sort((a, b) => Number(b.some(p => p.id === mine)) - Number(a.some(p => p.id === mine)))
+  if (!step && teams.length) return (
+    <Page color="tint-4" title="¡Salieron las parejas!" {...frame}>
+      <p>Son las mismas <b>toda la noche</b>. En cada juego, cada pareja juega una vez contra cada una de las otras.</p>
+      {teams.map(([x, y]) => {
+        const a = games.some(g => chose(g, x.id, y.id)), b = games.some(g => chose(g, y.id, x.id))
+        return <div className={`group row${[x.id, y.id].includes(mine) ? ' own' : ''}`} key={x.id}>
+          <span className="faces">{[x, y].map(p => <Face key={p.id} index={indexOf(s, p.id)} size={52} />)}</span>
+          <span className="grow"><b>{list([x.name, y.name])}</b><small>{a && b ? 'Se eligieron' : a || b ? `Lo pidió ${a ? x.name : y.name}` : 'Por sorteo'}</small></span>
+        </div>
+      })}
+    </Page>
+  )
   if (!step) {
     const votes = (p: Player) => s.players.reduce((n, x) => n + games.filter(g => chose(g, x.id, p.id)).length, 0)
     const top = Math.max(0, ...activeOf(s).map(votes)), stars = activeOf(s).filter(p => votes(p) === top)
@@ -289,7 +302,7 @@ export function DrawStory({ s, mine, back, go }: Props) {
   const matches = s.matches.filter(m => m.game_id === g.id).sort((a, b) => Number(peopleOf(b).includes(mine)) - Number(peopleOf(a).includes(mine)))
   return (
     <Page key={g.id} color={tint(s, g)} title={<><Icon name={gameIcon(g)} size={44} />{g.name}</>} {...frame}>
-      {g.team_size === 2 && <p>Los equipos de cada partido se sortean al momento de jugar.</p>}
+      {g.team_size === 2 && !hasFixedTeams(matches[0]) && <p>Los equipos de cada partido se sortean al momento de jugar.</p>}
       {matches.map(m => <div className={`group row${peopleOf(m).includes(mine) ? ' own' : ''}`} key={m.id}>
         <span className="faces">{peopleOf(m).map(id => <Face key={id} index={indexOf(s, id)} size={g.team_size === 2 ? 30 : 44} />)}</span>
         <span className="grow"><b>{versus(s, m)}</b>{g.team_size === 1 && <small>{why(g, m.side_a[0], m.side_b[0])}</small>}</span>

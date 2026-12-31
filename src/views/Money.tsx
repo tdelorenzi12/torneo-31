@@ -3,10 +3,10 @@ import { run, rpc, supabase } from '../lib/db'
 import { balances, outcome, owed, parseAmount, settleUp, type Transfer } from '../lib/rules'
 import type { Expense, Snapshot } from '../lib/types'
 import { Face } from './Face'
-import { Confirm, indexOf, money, nameOf, num, useOnce, type Props } from './shared'
+import { Confirm, indexOf, money, nameOf, names, num, useOnce, type Props } from './shared'
 
 /** El campeón, si el torneo ya cerró. Hasta entonces nadie tiene descuento. */
-export const championOf = (s: Snapshot) => { const r = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner); return r.kind === 'champion' ? r.player.id : '' }
+export const championOf = (s: Snapshot) => { const r = outcome(s, !!s.tournament.closed_at, s.tournament.tiebreak_winner); return r.kind === 'champion' ? [r.player, ...(r.mate ? [r.mate] : [])].map(p => p.id) : [] }
 const shareOf = (s: Snapshot, x: Pick<Expense, 'id' | 'amount' | 'kind' | 'shares'>) => owed(x, championOf(s), Number(s.tournament.discount))
 /** El que cobra, en un pago. */
 const payee = (x: Expense) => Object.keys(x.shares)[0]
@@ -60,7 +60,7 @@ export function Money(props: Props) {
       {s.expenses.length > 0 && <section>
         <h2>Cómo está cada uno</h2>
         {s.players.filter(p => p.active || net[p.id] || s.expenses.some(x => x.paid_by === p.id || p.id in x.shares)).map(p => ({ p, n: net[p.id] ?? 0 })).sort((a, b) => b.n - a.n).map(({ p, n }) => (
-          <div className="line row" key={p.id}><Face index={indexOf(s, p.id)} size={40} crown={p.id === champion} /><span className="grow">{who(s, p.id)}</span>
+          <div className="line row" key={p.id}><Face index={indexOf(s, p.id)} size={40} crown={champion.includes(p.id)} /><span className="grow">{who(s, p.id)}</span>
             <span className={`net ${n < 0 ? 'minus' : n > 0 ? 'plus' : ''}`}><small>{n < 0 ? 'debe' : n > 0 ? 'le deben' : 'a mano'}</small>{n !== 0 && <b>{money(Math.abs(n))}</b>}</span></div>
         ))}
       </section>}
@@ -72,7 +72,7 @@ export function Money(props: Props) {
         })}</div>
       </section>}
       {(me || edit) && s.players.length > 1 && s.expenses.length > 0 && <button className="link" onClick={() => go('pago')}>Anotar un pago por otro monto</button>}
-      {champion && discount > 0 && total > 0 && <p className="mute">{champion === me ? 'Ganaste vos, así que pagás' : `Ganó ${nameOf(s, champion)}, así que paga`} {num(discount)}% menos en lo que se divide en partes iguales. Ya está descontado.</p>}
+      {champion.length > 0 && discount > 0 && total > 0 && <p className="mute">{champion.length > 1 ? `Ganaron ${names(champion.map(id => nameOf(s, id)))}, así que pagan` : champion[0] === me ? 'Ganaste vos, así que pagás' : `Ganó ${nameOf(s, champion[0])}, así que paga`} {num(discount)}% menos en lo que se divide en partes iguales. Ya está descontado.</p>}
       {edit && <button className="link" onClick={() => go('reparto')}>Cambiar el descuento del campeón</button>}
     </div>
   )

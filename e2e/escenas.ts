@@ -56,6 +56,12 @@ const espera = { ...base, album: null, expenses: [], tournament: { ...tournament
 const listos = { ...espera, tournament: { ...espera.tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, players }
 const invitado = { ...pocos, me: null, invited: p[5], players }
 const grupo = { ...base, me: null, group: { guess: p[2] }, players: players.map((x, i) => ({ ...x, linked: !i })) }
+// Ocho en parejas fijas, con los nombres más largos juntos.
+const ocho = [...players, { ...players[0], id: id(28), name: 'Constantino de los Santos' }], duplas = [[0, 5], [1, 2], [3, 4], [6, 7]].map(d => d.map(i => ocho[i].id))
+const liga = games.slice(0, 5).map(g => ({ ...g, team_size: 2, rounds: 3, allow_draw: false }))
+const fijas = { ...sorteado, players: ocho, games: liga, answered: ocho.map(x => x.id), matches: liga.flatMap(g => [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]].map(([a, b], i) =>
+  ({ ...m(0, [], [], i < 2 ? [1, 0] : undefined), game_id: g.id, side_a: duplas[a], side_b: duplas[b], teams_at: '1970-01-01T00:00:00+00:00' }))) }
+const fijasFin = { ...fijas, matches: fijas.matches.map(x => ({ ...x, score_a: 1, score_b: 0, played_at: T(20) })), tournament: { ...fijas.tournament, closed_at: T(22) } }
 const code = '#i=0123456789abcdef0123456789abcdef'
 
 const idea = (n: number, name: string, by: number[], extra: object = {}) => ({ id: id(n), name, by: by.map(i => p[i]), declined: false, game: null, off: null, ...extra })
@@ -123,6 +129,15 @@ export const escenas: Escena[] = [
   { nombre: 'partido: me toca definir', datos: con(discusion) },
   { nombre: 'partido: no coincidimos', hash: '#partido/' + miDiscusion.id, datos: con(miDiscusion) },
   ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `terminado: ${hash}`, hash: '#' + hash, quien: 'dueño', datos: { ...final, tournament: { ...final.tournament, tiebreak_winner: p[5] } } })),
+  ...['hoy', 'partidos', 'tabla', 'novedades'].map((hash): Escena => ({ nombre: `parejas fijas: ${hash}`, hash: '#' + hash, datos: fijas })),
+  { nombre: 'parejas fijas: cómo se puntúa', hash: '#tabla', datos: fijas, tocar: ['Cómo se puntúa'] },
+  { nombre: 'parejas fijas: el sorteo', hash: '#grupos', datos: fijas },
+  { nombre: 'parejas fijas: el sorteo de un juego', hash: '#grupos', datos: fijas, tocar: ['Ver los partidos'] },
+  { nombre: 'parejas fijas: un juego abierto', hash: '#juegos', datos: fijas, quien: 'dueño', tocar: ['Metegol'] },
+  { nombre: 'parejas fijas: un partido', hash: '#partido/' + fijas.matches[2].id, datos: fijas },
+  { nombre: 'parejas fijas: por arrancar', hash: '#comienzo', datos: { ...abierta, players: ocho, games: liga.map(g => ({ ...g, rounds: 1 })), answered: ocho.map(x => x.id) }, quien: 'dueño' },
+  ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `parejas fijas, terminado: ${hash}`, hash: '#' + hash, datos: fijasFin })),
+  { nombre: 'parejas fijas: empate', hash: '#tabla', quien: 'dueño', datos: { ...fijasFin, matches: fijasFin.matches.map((x, i) => ![0, 2, 6].includes(i) ? x : { ...x, score_a: 0, score_b: 1 }) } },
   { nombre: 'empate en la punta', hash: '#tabla', datos: empate, quien: 'dueño' },
   { nombre: 'espera: la sala', datos: espera },
   { nombre: 'espera: falta activar los avisos', datos: espera, avisos: 'default', navegador: true },

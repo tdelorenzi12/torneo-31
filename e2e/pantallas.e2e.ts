@@ -578,7 +578,7 @@ test('si a alguien le falta partido, quien organiza lo ve en Hoy y al sortear en
 test('hasta que empieza, un jugador queda en la sala de espera, y al empezar se abre solo', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
   const yo = torneo.players[0].id, players = torneo.players.map((p, i) => ({ ...p, linked: i < 2, photo_at: '2026-12-31T12:00:00Z' }))
-  const dato = { ...torneo, me: yo, players, matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: null as string | null } }
+  const dato = { ...torneo, me: yo, players, games: torneo.games.slice(0, 1), matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: null as string | null } }
   const pedidos: string[] = []
   page.on('request', r => pedidos.push(r.url()))
   await fakeBase(page, dato)
@@ -605,7 +605,7 @@ test('hasta que empieza, un jugador queda en la sala de espera, y al empezar se 
 test('con la app abierta y sin arrancar, un jugador la usa sin partidos, y al arrancar se sortea', async ({ page }) => {
   await page.addInitScript(k => { sessionStorage.setItem('en-el-navegador', '1'); localStorage.setItem('recorrido:' + k, '1') }, torneo.tournament.slug)
   const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
-  const dato = { ...torneo, me: players[0].id, players, matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: '2026-12-31T13:00:00Z', started_at: null as string | null } }
+  const dato = { ...torneo, me: players[0].id, players, games: torneo.games, matches: [] as object[], news: [], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: '2026-12-31T13:00:00Z', started_at: null as string | null } }
   let sorteos = 0
   page.on('request', r => { if (r.url().includes('first_draw')) sorteos++ })
   await fakeBase(page, dato)
@@ -617,8 +617,60 @@ test('con la app abierta y sin arrancar, un jugador la usa sin partidos, y al ar
   await page.waitForTimeout(500)
   expect(sorteos).toBe(0)
   dato.tournament.started_at = '2026-12-31T18:00:00Z'
+  // Con parejas fijas sortea solo quien organiza; sin ellas, el primero que se entera.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByRole('heading', { name: 'Sorteando los partidos…' })).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(sorteos).toBe(0)
+  dato.games = torneo.games.slice(0, 1)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect.poll(() => sorteos).toBeGreaterThan(0)
+})
+
+test('quien organiza sortea parejas fijas: se guardan todas contra todas antes de arrancar', async ({ page }) => {
+  await page.addInitScript(({ user, k }) => {
+    sessionStorage.setItem('en-el-navegador', '1'); localStorage.setItem('recorrido:' + k, '1')
+    localStorage.setItem('sb-base-auth-token', JSON.stringify({ access_token: 'a.eyJleHAiOjk5OTk5OTk5OTl9.b', refresh_token: 'r', token_type: 'bearer', expires_in: 9e8, expires_at: 9999999999, user }))
+  }, { k: torneo.tournament.slug, user: { id: '00000000-0000-4000-8000-000000000099', aud: 'authenticated', email: 'a@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-12-30T12:00:00Z' } })
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: `00000000-0000-4000-8000-0000000003${10 + i}`, name: 'J' + i, active: true, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  const games = torneo.games.map(g => ({ ...g, team_size: 2 }))
+  const dato = { ...torneo, me: players[0].id, players, games, matches: [] as object[], news: [], drawn: false, answered: players.map(p => p.id),
+    tournament: { ...torneo.tournament, survey_size: 8, survey_done_at: '2026-12-31T12:00:00Z', opened_at: '2026-12-31T13:00:00Z', started_at: null as string | null } }
+  let cortar = true, sorteos = 0
+  await page.route(url => url.hostname !== 'localhost', route => {
+    const r = route.request(), url = r.url(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+    const ok = (json: unknown = null) => route.fulfill({ json, headers })
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (url.includes('/rpc/get_tournament')) return ok(dato)
+    if (url.includes('/rpc/get_photos')) return ok({})
+    if (url.includes('/rpc/first_draw')) { sorteos++; return ok(true) }
+    if (url.includes('/rest/v1/matches') && r.method() === 'POST') {
+      if (cortar) { cortar = false; return route.abort() }
+      expect(dato.tournament.started_at).toBeNull()
+      dato.matches = r.postDataJSON().map((m: object) => ({ score_a: null, score_b: null, played_at: null, ...m })); return ok()
+    }
+    if (url.includes('/rest/v1/games') && r.method() === 'PATCH') { Object.assign(games.find(g => url.includes(g.id))!, r.postDataJSON()); return ok() }
+    if (url.includes('/rest/v1/tournaments') && r.method() === 'PATCH') { Object.assign(dato.tournament, r.postDataJSON()); return ok() }
+    if (url.includes('/rest/v1/tournaments')) return ok({ id: dato.tournament.id })
+    return ok()
+  })
+  await page.routeWebSocket(/base\.invalid/, () => {})
+  await page.goto(link + '#comienzo')
+  await expect(page.getByText(/se sortean 4 parejas para toda la noche/)).toBeVisible()
+  const start = async () => { await page.locator('.scroll').getByRole('button', { name: 'Sortear y arrancar' }).click(); await page.getByRole('button', { name: /Seguro/ }).click() }
+  await start()
+  await expect(page.getByText('No se pudo guardar')).toBeVisible()
+  expect(dato.tournament.started_at).toBeNull()
+  await start()
+  await expect.poll(() => dato.tournament.started_at).toBeTruthy()
+  const all = dato.matches as { side_a: string[]; side_b: string[] }[]
+  expect(all).toHaveLength(12)
+  expect(new Set(all.flatMap(m => [m.side_a, m.side_b].map(x => [...x].sort().join()))).size).toBe(4)
+  expect(games.map(g => g.rounds)).toEqual([3, 3])
+  await page.getByRole('button', { name: 'Ver quién juega con quién' }).first().click()
+  await expect(page.getByRole('heading', { name: '¡Salieron las parejas!' })).toBeVisible()
+  await expect(page.locator('.group')).toHaveCount(4)
+  expect(sorteos).toBe(0)
 })
 
 test('quien organiza abre la app sin sortear, y después sortea y arranca con los que están', async ({ page }) => {
@@ -636,7 +688,7 @@ test('quien organiza abre la app sin sortear, y después sortea y arranca con lo
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (url.includes('/rpc/get_tournament')) return ok(dato)
     if (url.includes('/rpc/get_photos')) return ok({})
-    if (url.includes('/rpc/first_draw')) { sorteo = r.postDataJSON().p_matches; return ok(true) }
+    if (url.includes('/rpc/replace_pending')) { sorteo = r.postDataJSON().p_matches; return ok(true) }
     if (url.includes('/rest/v1/tournaments') && r.method() === 'PATCH') { Object.assign(dato.tournament, r.postDataJSON()); return ok() }
     if (url.includes('/rest/v1/players') && r.method() === 'PATCH') { Object.assign(players.find(p => url.includes(p.id))!, r.postDataJSON()); return ok() }
     if (url.includes('/rest/v1/tournaments')) return ok({ id: dato.tournament.id })
@@ -658,7 +710,7 @@ test('quien organiza abre la app sin sortear, y después sortea y arranca con lo
   expect(sorteo).toEqual([]); expect(dato.tournament.started_at).toBeNull()
   dato.tournament.survey_done_at = null
   await page.goto(link + '?4#comienzo')
-  await expect(page.getByText(/entre los 8\. Falta que respondan J6 y J7/)).toBeVisible()
+  await expect(page.getByText(/se sortean 4 parejas .*\. Falta que respondan J6 y J7/)).toBeVisible()
   const last = page.locator('.line', { hasText: 'J7' })
   await last.getByRole('button', { name: 'No viene' }).click()
   await last.getByRole('button', { name: /Seguro/ }).click()

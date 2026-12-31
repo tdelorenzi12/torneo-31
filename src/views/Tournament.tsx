@@ -80,8 +80,8 @@ export function TournamentPage({ slug }: { slug: string }) {
     if (!s || !due || drawing.current === due) return
     drawing.current = due
     // Si falla se vuelve a probar con la próxima actualización.
-    firstDraw(s).then(ok => ok && changed(), () => { drawing.current = '' })
-  }, [s, due, changed])
+    firstDraw(s, isOwner).then(ok => { if (ok) changed(); else drawing.current = '' }, () => { drawing.current = '' })
+  }, [s, due, changed, isOwner])
 
   const save: Save = async (action, done = 'Guardado', back) => {
     try { await action(); await changed(); setMsg(done); setUndo(back ?? null); return true }

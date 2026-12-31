@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Notice, replacePending, rpc, run, supabase } from '../lib/db'
-import { changeRounds, drawGames, inDispute, isPlayed, needsTeams, sideOf, surveyState } from '../lib/rules'
+import { changeRounds, drawGames, inDispute, isLeague, isPlayed, leagueRounds, needsTeams, sideOf, surveyState } from '../lib/rules'
 import type { Game, Match, Player, Snapshot } from '../lib/types'
 import { Icon } from './Icon'
 
@@ -80,16 +80,43 @@ export function useOnce() {
 }
 
 /** Primer sorteo después del cuestionario, desde el teléfono de cualquier jugador. Si otro ya lo hizo, no cambia nada. */
-export function firstDraw(s: Snapshot) {
+export async function firstDraw(s: Snapshot, edit: boolean) {
+  const games = s.games.filter(g => g.enabled)
+  // Las parejas fijas las guarda solo el teléfono de quien organiza: los demás esperan.
+  if (games.some(g => leagueOf(s, g))) return edit && redraw(s, games, s.players).then(() => true)
   const matches = drawGames(s.games.filter(g => g.enabled), s.players, [], Math.random, s.answers)
   return matches.length ? rpc('first_draw', { p_tournament: s.tournament.id, p_matches: matches }) : Promise.resolve(false)
 }
 
 /** Vuelve a sortear lo pendiente de esos juegos con estos jugadores. Lo jugado queda. */
-export function redraw(s: Snapshot, games: Game[], players: Player[]) {
-  if (!games.length) return Promise.resolve()
+export async function redraw(s: Snapshot, chosen: Game[], players: Player[]) {
+  if (!chosen.length) return
+  // Mientras no se jugó, un juego en parejas pasa a ser de todas contra todas.
+  const all = leagueRounds(players.filter(p => p.active).length)
+  const games = chosen.map(g => all && g.team_size === 2 && !s.matches.some(m => m.game_id === g.id && isPlayed(m)) ? { ...g, rounds: all } : g)
+  await run(...games.filter((g, i) => g.rounds !== chosen[i].rounds).map(g => supabase.from('games').update({ rounds: g.rounds }).eq('id', g.id)))
   const next = drawGames(games, players, s.matches.filter(m => isPlayed(m) || !games.some(g => g.id === m.game_id)), Math.random, s.tournament.survey_done_at ? s.answers : {})
-  return run(replacePending(s.tournament.id, games.map(g => g.id), next))
+  if (!next.some(m => m.teams_at)) return run(replacePending(s.tournament.id, games.map(g => g.id), next))
+  // `replace_pending` no guarda las parejas. El id va de acá: si el pedido llega dos veces, no se duplica. Si se corta entre borrar y sumar, Inicio pide volver a sortear.
+  await run(
+    supabase.from('matches').delete().eq('tournament_id', s.tournament.id).in('game_id', games.map(g => g.id)).is('score_a', null),
+    supabase.from('matches').insert(next.map(m => ({ id: crypto.randomUUID(), ...m, teams_at: m.teams_at ?? null, tournament_id: s.tournament.id }))),
+    supabase.from('tournaments').update({ tiebreak_winner: null }).eq('id', s.tournament.id))
+}
+/** Da la orden de arrancar. Los partidos se guardan antes: al arrancar ya están, y ningún otro teléfono sortea por su cuenta. */
+export async function startTournament(s: Snapshot) {
+  const t = s.tournament, now = new Date().toISOString()
+  if (!t.survey_done_at) await run(supabase.from('tournaments').update({ survey_done_at: now }).eq('id', t.id))
+  // Se lee de nuevo: trae las últimas respuestas y dice si un intento anterior ya había sorteado.
+  const fresh = await rpc('get_tournament', { p_slug: t.slug }) as Snapshot | null
+  if (!fresh) throw new Error('sin datos')
+  if (!fresh.matches.length) await redraw(fresh, fresh.games.filter(g => g.enabled), fresh.players)
+  await run(supabase.from('tournaments').update({ started_at: now }).eq('id', t.id))
+}
+/** Cuántos partidos por persona son si ese juego es de parejas fijas, todas contra todas. Nulo si se juega de otra manera. */
+export const leagueOf = (s: Snapshot, g: Game) => {
+  const n = activeOf(s).length
+  return g.team_size === 2 && (!isDrawn(s, g) || isLeague(g, n)) ? leagueRounds(n) : null
 }
 /** Los partidos por persona que se pueden elegir. La base admite hasta 6. */
 export const ROUNDS = [1, 2, 3, 4]
