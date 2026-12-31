@@ -10,6 +10,8 @@ export type Escena = {
   hora?: string; avisos?: 'default' | 'granted' | 'denied'
   /** Lo que contesta get_votes. Sin esto, nadie votó. */
   votos?: unknown
+  /** Nunca vio el recorrido. */
+  recorrido?: boolean
   /** Botones que se tocan antes de medir, por su texto o su nombre. */
   tocar?: string[]
 }
@@ -43,6 +45,8 @@ const abierto = base
 const respuestas = Object.fromEntries(p.map((x, i) => [x, Object.fromEntries(games.map(g => [g.id, [p[(i + 1) % 7], p[(i + 2) % 7]]]))]))
 const sorteado = { ...base, tournament: { ...tournament, survey_done_at: T(11) }, answered: p, answers: respuestas, album: '14 x', matches: [jugado, jugadoPar, duelo, largos, cuatro, parejas] }
 const faltaAlguien = { ...sorteado, news: [], games: games.filter(g => g.name !== 'Dardos') }
+const alEmpezar = { ...sorteado, matches: [duelo, largos, cuatro], news: [] }
+const PRACTICA = ['Mostrame', 'Siguiente', 'Siguiente', 'Boni', 'Guardar: Boni']
 const con = (x: object) => ({ ...sorteado, matches: [...sorteado.matches, x] })
 const final = { ...sorteado, matches: [m(0, [5], [1], [3, 1]), m(1, [5], [2], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [6], [1, 0])], games: games.filter(g => g.team_size === 1), tournament: { ...sorteado.tournament, closed_at: T(22) } }
 const empate = { ...final, matches: [m(0, [5], [1], [3, 1]), m(1, [2], [6], [3, 1]), m(4, [0], [3], [1, 0]), m(5, [4], [1], [1, 0])] }
@@ -152,6 +156,9 @@ export const escenas: Escena[] = [
   { nombre: 'avisos: activar', hash: '#avisos', datos: sorteado, avisos: 'default' },
   { nombre: 'avisos: listo', hash: '#avisos', datos: sorteado, avisos: 'granted', navegador: true },
   { nombre: 'avisos: bloqueados', hash: '#avisos', datos: sorteado, avisos: 'denied' },
+  ...['bienvenida', 'inicio', 'partidos', 'práctica'].map((x, i): Escena => ({ nombre: 'recorrido: ' + x, datos: alEmpezar, recorrido: true, tocar: ['Mostrame', 'Siguiente', 'Siguiente'].slice(0, i) })),
+  ...['práctica guardada', 'tabla', 'fotos', 'cuentas', 'final'].map((x, i): Escena => ({ nombre: 'recorrido: ' + x, datos: alEmpezar, recorrido: true, tocar: [...PRACTICA, 'Siguiente', 'Siguiente', 'Siguiente', 'Terminar'].slice(0, 5 + i) })),
+  { nombre: 'recorrido: tabla empezada', datos: con(confirmar), recorrido: true, tocar: [...PRACTICA, 'Siguiente'] },
   { nombre: 'hoy, la última media hora', datos: { ...abierto, answered: [p[0]] }, hora: '2027-01-01T02:45:00Z' },
   { nombre: 'cuenta regresiva', datos: sorteado, hora: '2027-01-01T02:59:52Z' },
   { nombre: 'feliz año', datos: sorteado, hora: '2027-01-01T03:00:30Z' },
@@ -190,6 +197,7 @@ export const preludio = (e: Escena, clave: string) => `(() => {
   if (!window.Notification) window.Notification = class {}
   if (!window.PushManager) window.PushManager = class {}
   poner(Notification, 'permission', ${JSON.stringify(e.avisos ?? 'granted')})
+  ${e.recorrido ? '' : `localStorage.setItem('recorrido:${slug}', '1')`}
   localStorage.setItem('sinfoto:${slug}', '1'); localStorage.setItem('avisos:${slug}', '1')
   ${e.quien === 'nadie' ? '' : `sessionStorage.setItem('en-el-navegador', '1')
   const usuario = { id: '${id(99)}', aud: 'authenticated', email: 'un.mail.bastante.largo.de.prueba@example.com', app_metadata: {}, user_metadata: {}, created_at: '${T(1)}' }

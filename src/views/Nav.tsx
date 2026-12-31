@@ -108,7 +108,7 @@ export function Pager({ tab, onTab, camera, children }: { tab: string; onTab: (t
   return (
     <>
       <div className="pager" ref={box} onScroll={follow} onTouchStart={() => { heading.current = null }}>
-        {Children.map(children, (page, i) => <section className="tab" aria-label={TABS[i][1]} inert={i !== at}><div className="inner">{page}</div></section>)}
+        {Children.map(children, (page, i) => <section className="tab" data-tab={TABS[i][0]} aria-label={TABS[i][1]} inert={i !== at}><div className="inner">{page}</div></section>)}
       </div>
       <nav ref={bar} aria-label="Secciones" className={camera ? 'with-cam' : undefined}>
         <i aria-hidden="true" />

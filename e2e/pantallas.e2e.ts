@@ -25,9 +25,11 @@ const fromIcon = (page: Page) => page.addInitScript(() => {
 })
 const code = '0123456789abcdef0123456789abcdef'
 
-test.beforeEach(({ page }) => {
+test.beforeEach(({ page }, info) => {
   errors = []
   page.on('pageerror', e => errors.push(e.message))
+  // El recorrido tiene su propia prueba: en las demás ya lo vieron.
+  if (!info.title.includes('el recorrido')) return page.addInitScript(k => localStorage.setItem(k, '1'), 'recorrido:' + torneo.tournament.slug)
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
@@ -645,4 +647,65 @@ test('en la sala de espera se vota y se propone, quien organiza lo suma y a los 
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page.getByRole('heading', { name: 'Ya va a comenzar' })).toBeVisible()
   expect(respuestas[beto.id]).toEqual({ [games[0].id]: [], [games[1].id]: [beto.id], [games[2].id]: [ana.id] })
+})
+
+test('la primera vez que entra con el torneo empezado, el recorrido lo lleva de la mano y no guarda nada', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('en-el-navegador', '1'))
+  const yo = torneo.players[0].id, clave = 'recorrido:' + torneo.tournament.slug
+  const players = torneo.players.map(p => ({ ...p, linked: true, photo_at: '2026-12-31T12:00:00Z' }))
+  // El rival cargó un resultado: esa pregunta se abre sola, pero recién cuando termina el recorrido.
+  const matches = torneo.matches.map((m, i) => i ? m : { ...m, review: 'pending', review_at: '2026-12-31T15:00:00Z', loaded_by: torneo.players[1].id })
+  const dato = { ...torneo, me: yo, players, matches: [] as object[], tournament: { ...torneo.tournament, survey_size: 4, survey_done_at: '2026-12-30T20:00:00Z', opened_at: null as string | null } }
+  const escritos: string[] = []
+  page.on('request', r => { if (/rpc\/(record|confirm)_result/.test(r.url())) escritos.push(r.url()) })
+  await fakeBase(page, dato)
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Ya va a comenzar' })).toBeVisible()
+  expect(await page.evaluate(k => localStorage.getItem(k), clave)).toBeNull()
+
+  // Arranca justo cuando estaba mirando su cuenta.
+  await page.getByRole('button', { name: 'Mi cuenta' }).click()
+  await expect(page.getByRole('button', { name: 'Ver cómo se usa la app' })).toHaveCount(0)
+  dato.tournament.opened_at = '2026-12-31T18:00:00Z'; dato.matches = matches
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('Ana, te damos la bienvenida')).toBeVisible()
+  await expect(page.getByText('¡Arrancó el torneo!')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mostrame' }).click()
+  const paso = (name: string) => expect(page.getByRole('dialog', { name })).toBeVisible()
+  const seccion = (name: string) => expect(page.locator('nav [aria-current]')).toHaveText(name)
+  const seguir = () => page.getByRole('button', { name: 'Siguiente' }).click()
+  await paso('Este es el Inicio'); await seccion('Inicio'); await seguir()
+  await paso('Los partidos'); await seccion('Partidos'); await seguir()
+  await paso('Probá vos')
+  await expect(page.getByRole('button', { name: 'Siguiente' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ana', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar: Ana' }).click()
+  await expect(page.getByText('Ana le ganó a Boni')).toBeVisible(); await seguir()
+  await paso('La tabla'); await seccion('Tabla'); await seguir()
+  await paso('Las fotos'); await seccion('Galería'); await seguir()
+  await paso('Las cuentas'); await seccion('Inicio')
+  await page.getByRole('button', { name: 'Terminar' }).click()
+  await expect(page.getByRole('heading', { name: '¡Listo, Ana!' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Partido' })).toHaveCount(0)
+  expect(escritos).toEqual([])
+  await page.getByRole('button', { name: 'Ver quién juega con quién', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '¡Salieron los partidos!' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(page.getByRole('dialog', { name: 'Partido' })).toBeVisible()
+
+  // Una sola vez, y de nuevo cuando quiera desde Mi cuenta. Saltarlo también alcanza.
+  await page.goto(link + '?otra')
+  await expect(page.getByRole('dialog', { name: 'Partido' })).toBeVisible()
+  await expect(page.locator('.tour')).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click()
+  await page.getByRole('button', { name: 'Mi cuenta' }).click()
+  await page.getByRole('button', { name: 'Ver cómo se usa la app' }).click()
+  await page.getByRole('button', { name: 'Mostrame' }).click()
+  await page.getByRole('button', { name: 'Saltar' }).click()
+  await expect(page.locator('.tour')).toHaveCount(0)
+  await page.evaluate(k => localStorage.removeItem(k), clave)
+  await page.goto(link + '?mas')
+  await page.getByRole('button', { name: 'Saltar' }).click()
+  await expect(page.locator('.tour')).toHaveCount(0)
+  expect(await page.evaluate(k => localStorage.getItem(k), clave)).toBe('1')
 })
