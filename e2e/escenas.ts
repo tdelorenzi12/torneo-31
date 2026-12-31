@@ -136,6 +136,8 @@ export const escenas: Escena[] = [
   { nombre: 'parejas fijas: un juego abierto', hash: '#juegos', datos: fijas, quien: 'dueño', tocar: ['Metegol'] },
   { nombre: 'parejas fijas: un partido', hash: '#partido/' + fijas.matches[2].id, datos: fijas },
   { nombre: 'parejas fijas: por arrancar', hash: '#comienzo', datos: { ...abierta, players: ocho, games: liga.map(g => ({ ...g, rounds: 1 })), answered: ocho.map(x => x.id) }, quien: 'dueño' },
+  { nombre: 'parejas fijas: a medio armar', hash: '#comienzo', datos: { ...abierta, players: ocho, games: liga.map(g => ({ ...g, rounds: 1 })), answered: ocho.map(x => x.id) }, quien: 'dueño', tocar: ['Maximiliano', 'Constantino', 'ElChichi'] },
+  { nombre: 'parejas fijas: ya cargadas', hash: '#comienzo', datos: { ...abierta, players: ocho, games: liga, answered: ocho.map(x => x.id), matches: fijas.matches.map(x => ({ ...x, score_a: null, score_b: null, played_at: null })) }, quien: 'dueño' },
   ...['hoy', 'tabla', 'cuentas'].map((hash): Escena => ({ nombre: `parejas fijas, terminado: ${hash}`, hash: '#' + hash, datos: fijasFin })),
   { nombre: 'parejas fijas: empate', hash: '#tabla', quien: 'dueño', datos: { ...fijasFin, matches: fijasFin.matches.map((x, i) => ![0, 2, 6].includes(i) ? x : { ...x, score_a: 0, score_b: 1 }) } },
   { nombre: 'empate en la punta', hash: '#tabla', datos: empate, quien: 'dueño' },

@@ -220,11 +220,13 @@ export const leagueRounds = (n: number) => n >= 4 && n <= 14 && n % 2 === 0 ? n 
 /** Ese juego es de parejas fijas, todas contra todas. */
 export const isLeague = (g: Pick<Game, 'team_size' | 'rounds'>, n: number) => g.team_size === 2 && g.rounds === leagueRounds(n)
 
-/** Las parejas de toda la noche: las que ya jugaron juntas siguen, y el resto, las que más se eligieron sumando todos los juegos. Lo igual va al azar. */
-function drawTeams(ids: string[], games: Game[], kept: Match[], answers: Answers, rnd: () => number): string[][] {
-  const together = (x: string, y: string) => kept.filter(m => hasFixedTeams(m) && [m.side_a, m.side_b].some(t => t.includes(x) && t.includes(y))).length
+/** Las parejas fijas de esos partidos, una vez por partido. */
+export const pairsIn = (ms: Match[]): string[][] => ms.filter(hasFixedTeams).flatMap(m => [m.side_a, m.side_b])
+
+/** Las parejas de toda la noche: las que ya están armadas siguen, y el resto sale al azar. Lo que se eligió en el cuestionario no cuenta. */
+function drawTeams(ids: string[], pairs: string[][], rnd: () => number): string[][] {
   const worth = new Map<string, number>()
-  for (const x of ids) for (const y of ids) if (x !== y) worth.set(x + y, together(x, y) * 1e4 + games.reduce((sum, g) => sum + affinity(g, answers, x, y), 0))
+  for (const x of ids) for (const y of ids) if (x !== y) worth.set(x + y, pairs.filter(t => t.includes(x) && t.includes(y)).length)
   let best: string[][] = [], top = -1
   const visit = (rest: string[], out: string[][], sum: number) => {
     if (!rest.length) { if (sum > top) { top = sum; best = out } return }
@@ -253,13 +255,13 @@ function leagueMatches(game: Game, teams: string[][], played: Match[], rnd: () =
   return shuffle(days, rnd).flatMap(d => shuffle(d, rnd)).filter(([a, b]) => !done.has(key(a, b))).map(([side_a, side_b], i) => ({ game_id: game.id, side_a, side_b, position: start + i, teams_at: FIXED }))
 }
 
-/** Sortea varios juegos juntos, repartiendo entre todos los partidos de más. `kept` es lo que no se vuelve a sortear. */
-export function drawGames(games: Game[], players: Player[], kept: Match[], rnd = Math.random, answers: Answers = {}): NewMatch[] {
+/** Sortea varios juegos juntos, repartiendo entre todos los partidos de más. `kept` es lo que no se vuelve a sortear y `pairs`, las parejas ya armadas. */
+export function drawGames(games: Game[], players: Player[], kept: Match[], rnd = Math.random, answers: Answers = {}, pairs = pairsIn(kept)): NewMatch[] {
   const load = new Map<string, number>(), again = new Set(games.map(g => g.id))
   const add = (m: NewMatch) => [...m.side_a, ...m.side_b].forEach(id => load.set(id, (load.get(id) ?? 0) + 1))
   kept.filter(m => !again.has(m.game_id)).forEach(add)
   const ids = players.filter(p => p.active).map(p => p.id), league = games.filter(g => isLeague(g, ids.length) && kept.every(m => m.game_id !== g.id || hasFixedTeams(m)))
-  const teams = league.length ? drawTeams(ids, league, kept, answers, rnd) : []
+  const teams = league.length ? drawTeams(ids, pairs, rnd) : []
   return games.flatMap(g => {
     const own = kept.filter(m => m.game_id === g.id), next = league.includes(g) ? leagueMatches(g, teams, own, rnd) : drawPending(g, players, own, rnd, answers, load) ?? []
     ;[...own, ...next].forEach(add)
@@ -276,7 +278,7 @@ export function drawGames(games: Game[], players: Player[], kept: Match[], rnd =
 export function changeRounds(s: Core, game: Game, rounds: number, answers: Answers = {}, rnd = Math.random): { remove: Match[]; add: NewMatch[] } {
   const own = s.matches.filter(m => m.game_id === game.id), next = { ...game, rounds }
   if (!own.length || s.players.filter(p => p.active).length < game.team_size * 2) return { remove: [], add: [] }
-  const plan = (remove: Match[]) => ({ remove, add: drawGames([next], s.players, s.matches.filter(m => !remove.includes(m)), rnd, answers) })
+  const plan = (remove: Match[]) => ({ remove, add: drawGames([next], s.players, s.matches.filter(m => !remove.includes(m)), rnd, answers, pairsIn(s.matches)) })
   const size = (p: { remove: Match[]; add: NewMatch[] }) => p.add.length - p.remove.length
   if (rounds >= game.rounds) return plan([])
 
