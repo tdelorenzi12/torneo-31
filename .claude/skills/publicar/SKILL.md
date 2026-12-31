@@ -1,39 +1,30 @@
 ---
 name: publicar
-description: Publicar Boni Day en Vercel o volver a la versión anterior. Usar cuando pidan publicar, subir al sitio, sacar una vista previa o deshacer una publicación.
+description: Publicar Boni Day o volver a la versión anterior. Usar cuando pidan publicar, mergear, subir al sitio, sacar una vista previa, un arreglo urgente o deshacer una publicación.
 ---
 # Publicar
 
-Producción: https://boni-day.vercel.app (proyecto `torneo-31`). Publicar o volver atrás necesita el OK del dueño en esa misma conversación. Mergear no es ese OK.
+Producción: https://boni-day.vercel.app (proyecto `torneo-31` de Vercel). Vercel está conectado a GitHub: **mergear a `main` publica solo** y cada rama saca su vista previa. Por eso mergear necesita el OK del dueño.
 
-## Antes
-1. El commit está en `main` y su chequeo de GitHub está en verde.
-2. Si ese commit trae una migración nueva, ya está aplicada (ver `/migrar`). Nunca el sitio antes que la base.
-3. Anotar el deployment de producción actual: es a donde se vuelve si algo sale mal.
+## Antes de mergear
+1. Los chequeos del pull request están en verde y la rama tiene lo último de `main`.
+2. Si trae una migración, ya está aplicada en la base (`/migrar`). Nunca el sitio antes que la base.
+3. Si cambió `supabase/functions/avisos/`, se publica aparte: mergear no la toca.
+4. Anotar el deployment de producción actual (`list_deployments`, `target: production`): es a donde se vuelve si algo sale mal.
 
-## Cómo
-Mirar primero si Vercel está conectado a GitHub (el proyecto tiene `link`).
+## Después
+- El trabajo `sitio` de GitHub espera a que producción tenga ese commit y comprueba, sin escribir nada, que abra y que sin cuenta no muestre datos. Si falla, mirar el deployment en Vercel.
+- Cambios de pantalla: mirar una captura o pedirle al dueño que la abra. No cargar datos de prueba en el torneo real.
+- La app instalada toma la versión nueva al volver a abrirla. Quien la tiene abierta sigue con la anterior.
 
-**Conectado:** cada rama saca una vista previa y mergear a `main` publica. No hay nada más que hacer que comprobarlo.
+## Arreglo urgente
+Si hay gente usando la app y la versión nueva está rota, primero volver atrás y después arreglar.
 
-**Sin conectar** (así estaba el 30/12/2026): mergear no publica y un deployment con `gitSource` falla. Crear el deployment con un solo archivo, `vercel.json`:
+Para arreglar sin volver atrás: rama desde `main`, el cambio más chico posible, `npm test && npm run build` y la prueba de pantallas que cubra lo que cambió. Pull request, OK del dueño y mergear. Los chequeos completos tardan unos cuatro minutos: esperar al menos `app`, que tarda uno, y decirle al dueño qué quedó sin comprobar.
 
-```json
-{
-  "framework": null,
-  "installCommand": "rm -rf app && git clone https://github.com/tdelorenzi12/torneo-31.git app && cd app && git checkout <SHA> && npm ci",
-  "buildCommand": "cd app && npm test && npm run build",
-  "outputDirectory": "app/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
-}
-```
-
-Sin el `rm -rf app` falla por la caché. Primero sin `target`, que es una vista previa, y recién después con `target: production`.
-
-## Comprobar
-- Los nombres de `/assets/*` del sitio son iguales a los de `npm run build` en ese commit.
-- El link del torneo abre sin pedir login de Vercel, y sin cuenta no muestra ningún dato.
-- No cargar datos de prueba en el torneo real.
+Si producción tiene Deployment Checks activados, Vercel no publica hasta que terminen. Para no esperar: Vercel, el deployment, Force Promote. Lo toca el dueño.
 
 ## Volver atrás
-Volver a poner en producción el deployment anotado antes. La base no vuelve sola: si hubo migración, avisar qué queda distinto.
+1. Con el OK del dueño, volver a poner en producción el deployment anotado (`request_rollback`, o en Vercel: Instant Rollback). Tarda segundos. En el plan gratis se puede volver solo al inmediatamente anterior.
+2. Después de volver atrás, **Vercel deja de publicar solo lo que se mergea**. Con el arreglo ya mergeado, promover ese deployment (`request_promote`): eso también reactiva la publicación automática.
+3. La base no vuelve sola: si hubo migración, avisar qué queda distinto.
