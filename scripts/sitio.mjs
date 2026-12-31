@@ -27,6 +27,7 @@ for (const file of expected.split(' ')) {
 }
 const page = await get(SITE + '/t/no-existe-este-torneo')
 check(page.ok && assets(await page.text()) === expected, 'el link de un torneo abre la app')
+check(['content-security-policy', 'x-content-type-options'].every(h => page.headers.get(h)), 'manda los encabezados de seguridad')
 const worker = await get(SITE + '/sw.js')
 check(worker.ok && /javascript/.test(worker.headers.get('content-type') ?? ''), 'está el archivo que muestra los avisos')
 

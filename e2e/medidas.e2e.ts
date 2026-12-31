@@ -9,6 +9,8 @@ test.use({ reducedMotion: 'reduce', deviceScaleFactor: fotos ? 2 : 1 })
 
 for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async ({ page }) => {
   await page.addInitScript(preludio(e, 'sb-base-auth-token'))
+  const bloqueado: string[] = [] // lo que la política de vercel.json no deja pasar
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) bloqueado.push(m.text()) })
   let cortado = false
   await page.route(url => url.hostname !== 'localhost', route => {
     if (cortado || e.nombre === 'cargando sin señal') return route.abort()
@@ -44,5 +46,5 @@ for (const e of escenas) test(`entra en todas las pantallas: ${e.nombre}`, async
     mal.push(...(await page.evaluate(revisar, c)).map(x => `${c.nombre}: ${x}`))
     if (fotos) await page.screenshot({ path: `${fotos}/${c.nombre}/${e.nombre.replace(/[^\p{L}\d]+/gu, '-')}.png` })
   }
-  expect(mal, mal.join('\n')).toEqual([])
+  expect([...mal, ...bloqueado], mal.join('\n')).toEqual([])
 })
