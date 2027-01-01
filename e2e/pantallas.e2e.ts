@@ -71,6 +71,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
 })
 
 test('Actividades va primero y un resultado confirmado se anuncia una sola vez', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T18:00:00Z') }) // la invitación a los avisos sale hasta Año Nuevo
   await fromIcon(page)
   await page.addInitScript(k => localStorage.setItem(k, '1'), 'sinfoto:' + torneo.tournament.slug)
   const dato = { ...torneo, me: torneo.players[0].id, matches: structuredClone(torneo.matches) as object[] }
