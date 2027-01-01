@@ -1,0 +1,24 @@
+# Una vez por mes y todo junto: cada pull request que se mergea publica el sitio.
+# Las versiones nuevas esperan una semana, que es cuando se suele descubrir un paquete adulterado. Las de seguridad no esperan.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/Argentina/Buenos_Aires
+    cooldown:
+      default-days: 7
+    groups:
+      menores:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/Argentina/Buenos_Aires
+    cooldown:
+      default-days: 7
+    groups:
+      acciones:
+        patterns: ['*']

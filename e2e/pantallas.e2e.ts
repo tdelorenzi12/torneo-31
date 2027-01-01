@@ -28,6 +28,8 @@ const code = '0123456789abcdef0123456789abcdef'
 test.beforeEach(({ page }, info) => {
   errors = []
   page.on('pageerror', e => errors.push(e.message))
+  // Algo que la política de vercel.json no deja pasar: en el teléfono fallaría en silencio.
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()) })
   // El recorrido tiene su propia prueba: en las demás ya lo vieron.
   if (!info.title.includes('el recorrido')) return page.addInitScript(k => localStorage.setItem(k, '1'), 'recorrido:' + torneo.tournament.slug)
 })
@@ -69,6 +71,7 @@ test('un jugador recorre las cuatro secciones y las actividades', async ({ page 
 })
 
 test('Actividades va primero y un resultado confirmado se anuncia una sola vez', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T18:00:00Z') }) // la invitación a los avisos sale hasta Año Nuevo
   await fromIcon(page)
   await page.addInitScript(k => localStorage.setItem(k, '1'), 'sinfoto:' + torneo.tournament.slug)
   const dato = { ...torneo, me: torneo.players[0].id, matches: structuredClone(torneo.matches) as object[] }
